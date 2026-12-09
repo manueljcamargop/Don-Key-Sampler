@@ -1,0 +1,87 @@
+name: Build Don Key Sampler (macOS, Windows & Linux)
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-linux:
+    name: Linux x64 (VST3 + Standalone + Tests)
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install JUCE Linux dependencies
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ninja-build pkg-config \
+            libasound2-dev libx11-dev libxrandr-dev libxinerama-dev \
+            libxcursor-dev libxi-dev libfreetype-dev libfontconfig1-dev \
+            libgl1-mesa-dev libcurl4-openssl-dev
+
+      - name: Cache JUCE FetchContent
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-9.0.6-linux-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Configure CMake
+        run: cmake -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build VST3, Standalone & Tests
+        run: cmake --build build --config Release -j 4
+
+      - name: Run Phase 1 Unit Tests
+        run: ctest --test-dir build --output-on-failure
+
+  build-macos:
+    name: macOS Universal (VST3 + Standalone + Tests)
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache JUCE FetchContent
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-9.0.6-macos-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Configure CMake (Universal arm64 + x86_64)
+        run: |
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET="11.0"
+
+      - name: Build VST3, Standalone & Tests
+        run: cmake --build build --config Release -j 4
+
+      - name: Run Phase 1 Unit Tests
+        run: ctest --test-dir build --output-on-failure -C Release
+
+  build-windows:
+    name: Windows x64 (VST3 + Standalone + Tests)
+    runs-on: windows-2022
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache JUCE FetchContent
+        uses: actions/cache@v4
+        with:
+          path: build/_deps
+          key: juce-9.0.6-win-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Configure CMake (x64)
+        run: cmake -B build -G "Visual Studio 17 2022" -A x64
+
+      - name: Build VST3, Standalone & Tests
+        run: cmake --build build --config Release -j 4
+
+      - name: Run Phase 1 Unit Tests
+        run: ctest --test-dir build --output-on-failure -C Release
