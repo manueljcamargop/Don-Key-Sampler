@@ -149,7 +149,7 @@ void SampleDropZoneComponent::paint (juce::Graphics& g)
     {
         g.setColour (Palette::textDim);
         g.setFont (juce::FontOptions (11.5f));
-        g.drawFittedText ("Arrastra un archivo WAV / AIFF / FLAC aquí", waveArea, juce::Justification::centred, 2);
+        g.drawFittedText (juce::String::fromUTF8 ("Arrastra un archivo WAV / AIFF / FLAC aquí"), waveArea, juce::Justification::centred, 2);
         return;
     }
 
@@ -431,7 +431,7 @@ DonKeySamplerAudioProcessorEditor::DonKeySamplerAudioProcessorEditor (DonKeySamp
 
     // On-screen keyboard
     keyboardComponent.setAvailableRange (24, 108);
-    keyboardComponent.setLowestVisibleKey (36);
+    keyboardComponent.setLowestVisibleKey (24);
     keyboardComponent.setOctaveForMiddleC (4);
     addAndMakeVisible (keyboardComponent);
 
@@ -557,15 +557,15 @@ void DonKeySamplerAudioProcessorEditor::paint (juce::Graphics& g)
     g.drawText ("DON-KEY SAMPLER", titleArea.removeFromTop (24), juce::Justification::centredLeft, true);
     g.setColour (Palette::macro);
     g.setFont (juce::FontOptions (10.5f, juce::Font::bold));
-    g.drawText ("ESTUDIO HIBRIDO · DON-KEY PLUGINS", titleArea.removeFromTop (16), juce::Justification::centredLeft, true);
+    g.drawText (juce::String::fromUTF8 ("ESTUDIO HÍBRIDO · DON-KEY PLUGINS"), titleArea.removeFromTop (16), juce::Justification::centredLeft, true);
 
     // Main hardware rack modules (strict left-to-right signal flow)
-    DonKeyLookAndFeel::drawRackPanel (g, layerABounds, Palette::layerA, "1A · CAPA GRANULAR");
-    DonKeyLookAndFeel::drawRackPanel (g, layerBBounds, Palette::layerB, "1B · SAMPLER CLASICO / ATAQUE");
-    DonKeyLookAndFeel::drawRackPanel (g, filterBounds, Palette::filter, "2 · FILTRO MULTI-MODO");
-    DonKeyLookAndFeel::drawRackPanel (g, ampEnvBounds, Palette::env,    "ENVOLVENTE AMP (ADSR 1)");
-    DonKeyLookAndFeel::drawRackPanel (g, modBounds,    Palette::env,    "3 · MODULACION (ADSR 2 / LFO / EF)");
-    DonKeyLookAndFeel::drawRackPanel (g, fxBounds,     Palette::fx,     "4 · FX MASTER");
+    DonKeyLookAndFeel::drawRackPanel (g, layerABounds, Palette::layerA, juce::String::fromUTF8 ("1A · CAPA GRANULAR"));
+    DonKeyLookAndFeel::drawRackPanel (g, layerBBounds, Palette::layerB, juce::String::fromUTF8 ("1B · SAMPLER CLÁSICO / ATAQUE"));
+    DonKeyLookAndFeel::drawRackPanel (g, filterBounds, Palette::filter, juce::String::fromUTF8 ("2 · FILTRO MULTI-MODO"));
+    DonKeyLookAndFeel::drawRackPanel (g, ampEnvBounds, Palette::env,    juce::String::fromUTF8 ("ENVOLVENTE AMP (ADSR 1)"));
+    DonKeyLookAndFeel::drawRackPanel (g, modBounds,    Palette::env,    juce::String::fromUTF8 ("3 · MODULACIÓN (ADSR 2 / LFO / EF)"));
+    DonKeyLookAndFeel::drawRackPanel (g, fxBounds,     Palette::fx,     juce::String::fromUTF8 ("4 · FX MASTER"));
 
     // FX section dividers & labels
     auto fxLabels = fxBounds.reduced (14, 28);
@@ -601,14 +601,16 @@ void DonKeySamplerAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds().reduced (10);
 
-    topBarBounds = area.removeFromTop (96);
+    topBarBounds = area.removeFromTop (118);
     area.removeFromTop (8);
     footerBounds = area.removeFromBottom (24);
     area.removeFromBottom (6);
-    auto keyboardArea = area.removeFromBottom (62);
+    auto keyboardArea = area.removeFromBottom (58);
     area.removeFromBottom (8);
 
     keyboardComponent.setBounds (keyboardArea);
+    // 50 white keys cover MIDI 24 (C1) .. 108 (C8); stretch to fill the full width cleanly.
+    keyboardComponent.setKeyWidth (static_cast<float> (keyboardArea.getWidth()) / 50.0f);
 
     auto placeKnob = [] (LabeledKnob& knob, juce::Rectangle<int> cell)
     {

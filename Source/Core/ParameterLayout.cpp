@@ -517,89 +517,91 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 
 juce::String getPedagogicalTooltip (const juce::String& parameterID)
 {
+    auto u = [] (const char* s) { return juce::String::fromUTF8 (s); };
+
     if (parameterID == layerAEnabled)
-        return "Activa o silencia la Capa A (Síntesis Granular): descompone la muestra en micro-fragmentos (granos de 5 a 500 ms) para crear nubes y texturas independientes del tiempo.";
+        return u ("Activa o silencia la Capa A (Síntesis Granular): descompone la muestra en micro-fragmentos (granos de 5 a 500 ms) para crear nubes y texturas independientes del tiempo.");
     if (parameterID == layerAPosition)
-        return "Position (0-100%): Define el punto temporal del archivo de audio donde nacen los granos. Permite congelar un instante tímbrico sin avanzar el tiempo.";
+        return u ("Position (0-100%): Define el punto temporal del archivo de audio donde nacen los granos. Permite congelar un instante tímbrico sin avanzar el tiempo.");
     if (parameterID == layerAGrainSize)
-        return "Grain Size (ms): Duración de cada micro-fragmento con ventana suavizada (Hann). Granos cortos (<25 ms) generan modulación en banda lateral; granos largos (>80 ms) conservan el timbre original.";
+        return u ("Grain Size (ms): Duración de cada micro-fragmento con ventana suavizada (Hann). Granos cortos (<25 ms) generan modulación en banda lateral; granos largos (>80 ms) conservan el timbre original.");
     if (parameterID == layerADensity)
-        return "Density (granos/seg): Tasa de emisión de granos. Densidades bajas producen gotas rítmicas discretas; densidades altas (>30 gr/s) superponen fases formando una nube continua.";
+        return u ("Density (granos/seg): Tasa de emisión de granos. Densidades bajas producen gotas rítmicas discretas; densidades altas (>30 gr/s) superponen fases formando una nube continua.");
     if (parameterID == layerAJitter)
-        return "Jitter (%): Dispersión estocástica alrededor de Position. Rompe las cancelaciones de fase periódicas (filtro peine) aportando riqueza orgánica y estéreo.";
+        return u ("Jitter (%): Dispersión estocástica alrededor de Position. Rompe las cancelaciones de fase periódicas (filtro peine) aportando riqueza orgánica y estéreo.");
     if (parameterID == layerAPitch)
-        return "Pitch Granular (st): Cambia la velocidad de lectura dentro de cada grano (2^(st/12)) sin alterar la posición global, separando altura tonal de duración temporal.";
+        return u ("Pitch Granular (st): Cambia la velocidad de lectura dentro de cada grano (2^(st/12)) sin alterar la posición global, separando altura tonal de duración temporal.");
     if (parameterID == layerAPan)
-        return "Pan Capa A: Distribución de energía estereofónica de ley de potencia constante (-3 dB en el centro) entre canal izquierdo y derecho.";
+        return u ("Pan Capa A: Distribución de energía estereofónica de ley de potencia constante (-3 dB en el centro) entre canal izquierdo y derecho.");
     if (parameterID == layerALevel)
-        return "Level Capa A (dB): Ganancia logarítmica en decibelios (A = 10^(dB/20)) de la nube granular antes de sumarse con la Capa B.";
+        return u ("Level Capa A (dB): Ganancia logarítmica en decibelios (A = 10^(dB/20)) de la nube granular antes de sumarse con la Capa B.");
 
     if (parameterID == layerBEnabled)
-        return "Activa o silencia la Capa B (Sampler Clásico / Ataque): aporta el transitorio inicial definido o cuerpo sostenido que complementa a la nube granular.";
+        return u ("Activa o silencia la Capa B (Sampler Clásico / Ataque): aporta el transitorio inicial definido o cuerpo sostenido que complementa a la nube granular.");
     if (parameterID == layerBStart)
-        return "Start (%): Índice inicial de lectura en el buffer PCM. Desplazarlo permite recortar silencios o aislar un transitorio específico.";
+        return u ("Start (%): Índice inicial de lectura en el buffer PCM. Desplazarlo permite recortar silencios o aislar un transitorio específico.");
     if (parameterID == layerBEnd)
-        return "End (%): Límite final de lectura o punto de retorno del bucle. Define la ventana temporal activa del sampler clásico.";
+        return u ("End (%): Límite final de lectura o punto de retorno del bucle. Define la ventana temporal activa del sampler clásico.");
     if (parameterID == layerBLoop)
-        return "Loop (On/Off): Al alcanzar End, el cabezal regresa cíclicamente a Start para sostener el sonido mientras la nota permanezca activa.";
+        return u ("Loop (On/Off): Al alcanzar End, el cabezal regresa cíclicamente a Start para sostener el sonido mientras la nota permanezca activa.");
     if (parameterID == layerBPitch)
-        return "Pitch Clásico (st): Transposición cromática en semitonos respecto a la frecuencia de muestreo original del archivo.";
+        return u ("Pitch Clásico (st): Transposición cromática en semitonos respecto a la frecuencia de muestreo original del archivo.");
     if (parameterID == layerBRepitch)
-        return "Classic Repitch: Al activarse, cambia el tono variando directamente la velocidad de lectura del buffer (como un sampler hardware o cinta: +12 st = doble velocidad y mitad de duración).";
+        return u ("Classic Repitch: Al activarse, cambia el tono variando directamente la velocidad de lectura del buffer (como un sampler hardware o cinta: +12 st = doble velocidad y mitad de duración).");
     if (parameterID == layerBPan)
-        return "Pan Capa B: Posición espacial izquierda/derecha del transitorio o sampler clásico en el campo estéreo.";
+        return u ("Pan Capa B: Posición espacial izquierda/derecha del transitorio o sampler clásico en el campo estéreo.");
     if (parameterID == layerBLevel)
-        return "Level Capa B (dB): Ganancia en decibelios del sampler clásico antes del sumador híbrido.";
+        return u ("Level Capa B (dB): Ganancia en decibelios del sampler clásico antes del sumador híbrido.");
 
     if (parameterID == ampAttack)
-        return "Attack (ms): Tiempo que tarda la amplitud en subir de 0 al máximo al pulsar una nota. Ataques cortos (<10 ms) suenan percusivos; largos crean entradas tipo 'swell' o pad.";
+        return u ("Attack (ms): Tiempo que tarda la amplitud en subir de 0 al máximo al pulsar una nota. Ataques cortos (<10 ms) suenan percusivos; largos crean entradas tipo 'swell' o pad.");
     if (parameterID == ampDecay)
-        return "Decay (ms): Tiempo de caída desde el pico del ataque hasta el nivel de Sustain, como la energía que pierde una cuerda justo después de ser pulsada.";
+        return u ("Decay (ms): Tiempo de caída desde el pico del ataque hasta el nivel de Sustain, como la energía que pierde una cuerda justo después de ser pulsada.");
     if (parameterID == ampSustain)
-        return "Sustain (%): Nivel de amplitud que se mantiene mientras la tecla sigue pulsada. Es un nivel, no un tiempo.";
+        return u ("Sustain (%): Nivel de amplitud que se mantiene mientras la tecla sigue pulsada. Es un nivel, no un tiempo.");
     if (parameterID == ampRelease)
-        return "Release (ms): Tiempo que tarda el sonido en extinguirse al soltar la tecla; simula la resonancia residual de un cuerpo o una sala.";
+        return u ("Release (ms): Tiempo que tarda el sonido en extinguirse al soltar la tecla; simula la resonancia residual de un cuerpo o una sala.");
 
     if (parameterID == filterMode)
-        return "Topología del filtro: LP/HP (SVF sin retardo), Comb (línea de retardo con realimentación, f = 1/t) o Formant (3 filtros paso-banda que simulan vocales A-E-I-O-U).";
+        return u ("Topología del filtro: LP/HP (SVF sin retardo), Comb (línea de retardo con realimentación, f = 1/t) o Formant (3 filtros paso-banda que simulan vocales A-E-I-O-U).");
     if (parameterID == filterCutoff)
-        return "Cutoff (Hz): Frecuencia de corte en LP/HP, frecuencia fundamental de resonancia en Comb (1/delay) o morph vocálico (A→U) en Formant.";
+        return u ("Cutoff (Hz): Frecuencia de corte en LP/HP, frecuencia fundamental de resonancia en Comb (1/delay) o morph vocálico (A→U) en Formant.");
     if (parameterID == filterResonance)
-        return "Resonance (%): Aumenta el factor Q (enfatiza la frecuencia de corte) o la realimentación del filtro peine (Comb) creando timbres metálicos.";
+        return u ("Resonance (%): Aumenta el factor Q (enfatiza la frecuencia de corte) o la realimentación del filtro peine (Comb) creando timbres metálicos.");
 
     if (parameterID == modAttack || parameterID == modDecay || parameterID == modSustain || parameterID == modRelease
         || parameterID == modTarget || parameterID == modAmount)
-        return "ADSR 2 (Modulación): Envolvente auxiliar independiente del volumen que puede mover en el tiempo el filtro, los granos, el pitch o la saturación.";
+        return u ("ADSR 2 (Modulación): Envolvente auxiliar independiente del volumen que puede mover en el tiempo el filtro, los granos, el pitch o la saturación.");
 
     if (parameterID == lfo1Shape || parameterID == lfo2Shape)
-        return "Forma del LFO: Define la trayectoria periódica o aleatoria (Sample & Hold) que modula suavemente o de forma escalonada el destino elegido.";
+        return u ("Forma del LFO: Define la trayectoria periódica o aleatoria (Sample & Hold) que modula suavemente o de forma escalonada el destino elegido.");
     if (parameterID == lfo1Rate || parameterID == lfo2Rate)
-        return "Rate LFO (Hz): Frecuencia en ciclos por segundo del oscilador de baja frecuencia. Valores bajos (<1 Hz) crean evolución lenta; altos añaden vibrato o trémolo.";
+        return u ("Rate LFO (Hz): Frecuencia en ciclos por segundo del oscilador de baja frecuencia. Valores bajos (<1 Hz) crean evolución lenta; altos añaden vibrato o trémolo.");
     if (parameterID == lfo1Target || parameterID == lfo2Target
         || parameterID == lfo1Amount || parameterID == lfo2Amount)
-        return "Asignación de LFO: Conecta el oscilador a un destino DSP con profundidad bipolar (-100% invierte la fase de modulación).";
+        return u ("Asignación de LFO: Conecta el oscilador a un destino DSP con profundidad bipolar (-100% invierte la fase de modulación).");
 
     if (parameterID == envFollowAttack || parameterID == envFollowRelease
         || parameterID == envFollowTarget || parameterID == envFollowAmount)
-        return "Envelope Follower: Mide en tiempo real la energía pico del audio sumado y la convierte en una señal de control dinámica (ej. abrir el filtro al golpear más fuerte).";
+        return u ("Envelope Follower: Mide en tiempo real la energía pico del audio sumado y la convierte en una señal de control dinámica (ej. abrir el filtro al golpear más fuerte).");
 
     if (parameterID.startsWith ("macro"))
-        return "Macro asignable: Control de alto nivel pensado para interpretación en directo y automatización rápida de un parámetro clave del diseño sonoro.";
+        return u ("Macro asignable: Control de alto nivel pensado para interpretación en directo y automatización rápida de un parámetro clave del diseño sonoro.");
 
     if (parameterID == fxSatDrive || parameterID == fxSatMix)
-        return "Saturación (tanh): Aplica recorte suave armónico con compensación de ganancia para añadir calidez, densidad espectral y pegada.";
+        return u ("Saturación (tanh): Aplica recorte suave armónico con compensación de ganancia para añadir calidez, densidad espectral y pegada.");
     if (parameterID == fxPitchSemi || parameterID == fxPitchMix)
-        return "Pitch Shifter Master: Desplazamiento de altura en tiempo real con doble tap y ventana Hann para crear octavas, quintas o texturas disonantes.";
+        return u ("Pitch Shifter Master: Desplazamiento de altura en tiempo real con doble tap y ventana Hann para crear octavas, quintas o texturas disonantes.");
     if (parameterID == fxDelayTime || parameterID == fxDelayFeedback || parameterID == fxDelayMix)
-        return "Delay metálico corto (1-60 ms): Ecos tan próximos que el oído los funde con el timbre (efecto Haas / resonador tipo flanger o tubo metálico).";
+        return u ("Delay metálico corto (1-60 ms): Ecos tan próximos que el oído los funde con el timbre (efecto Haas / resonador tipo flanger o tubo metálico).");
     if (parameterID == fxReverbSize || parameterID == fxReverbDamping
         || parameterID == fxReverbMix || parameterID == fxReverbFreeze)
-        return "Reverb con Freeze: Simula un espacio acústico; activar Freeze bloquea la cola en un dron sostenido infinito (realimentación ≈ 100%).";
+        return u ("Reverb con Freeze: Simula un espacio acústico; activar Freeze bloquea la cola en un dron sostenido infinito (realimentación ≈ 100%).");
 
     if (parameterID == masterLevel)
-        return "Master Level (dB): Controla la amplitud final en la salida del plugin tras sumar Capa A + Capa B y la cadena de procesado.";
+        return u ("Master Level (dB): Controla la amplitud final en la salida del plugin tras sumar Capa A + Capa B y la cadena de procesado.");
     if (parameterID == learningMode)
-        return "Modo Aprendizaje: Muestra explicaciones acústicas y de procesamiento digital de señales (DSP) al pasar el cursor sobre cualquier control.";
+        return u ("Modo Aprendizaje: Muestra explicaciones acústicas y de procesamiento digital de señales (DSP) al pasar el cursor sobre cualquier control.");
 
     return {};
 }
