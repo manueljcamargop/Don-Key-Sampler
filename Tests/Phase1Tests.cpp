@@ -9,6 +9,7 @@
 #include "Core/ParameterLayout.h"
 #include "Core/PluginProcessor.h"
 #include "Core/SampleManager.h"
+#include "TestSuites.h"
 
 #include <juce_audio_formats/juce_audio_formats.h>
 #include <juce_events/juce_events.h>
@@ -70,10 +71,8 @@ int failTest (const char* message)
 
 } // namespace
 
-int main()
+int runPhase1Tests()
 {
-    juce::ScopedJuceInitialiser_GUI juceInit;
-
     std::cout << "=== Don-Key Sampler — Phase 1 Verification Suite ===" << std::endl;
 
     //--------------------------------------------------------------------------
@@ -98,6 +97,10 @@ int main()
         donkey::params::layerBRepitch,
         donkey::params::layerBPan,
         donkey::params::layerBLevel,
+        donkey::params::ampAttack,
+        donkey::params::ampDecay,
+        donkey::params::ampSustain,
+        donkey::params::ampRelease,
         donkey::params::masterLevel,
         donkey::params::learningMode
     };
@@ -112,7 +115,7 @@ int main()
             return failTest ("Missing pedagogical tooltip for parameter");
     }
 
-    std::cout << "[PASS] 18/18 APVTS parameters & pedagogical physics tooltips verified." << std::endl;
+    std::cout << "[PASS] 22/22 APVTS parameters & pedagogical physics tooltips verified." << std::endl;
 
     //--------------------------------------------------------------------------
     // 2. Verify Thread-Safe WAV Loading & Concurrent Audio-Thread Sample Leases
@@ -218,6 +221,6 @@ int main()
     tempDir.deleteRecursively();
 
     std::cout << "[PASS] APVTS state serialization & preset restore verified." << std::endl;
-    std::cout << "=== ALL PHASE 1 TESTS PASSED ===" << std::endl;
+    std::cout << "=== PHASE 1 SUITE PASSED ===" << std::endl;
     return 0;
 }

@@ -24,6 +24,9 @@ namespace
     const juce::Colour kAccentLayerA  { 0xff38bdf8 }; // Cyan — Granular Cloud
     const juce::Colour kAccentLayerB  { 0xfff59e0b }; // Amber — Classic / Transient
     const juce::Colour kAccentMaster  { 0xffa78bfa }; // Lavender — Pedagogical / Master
+    const juce::Colour kAccentEnv     { 0xff34d399 }; // Green — Envelope
+    const juce::Colour kGrainColour   { 0xffffd27a }; // Warm particles
+    const juce::Colour kPlayhead      { 0xfff97316 };
     const juce::Colour kTextPrimary   { 0xfff1f5f9 };
     const juce::Colour kTextSecondary { 0xff94a3b8 };
 }
@@ -46,10 +49,31 @@ SampleDropZoneComponent::SampleDropZoneComponent (core::SampleManager& manager,
     refreshSnapshot();
 }
 
+void SampleDropZoneComponent::attachGranularTelemetry (const dsp::GrainTelemetry* telemetry,
+                                                       const std::atomic<float>* positionPercent,
+                                                       const std::atomic<float>* jitterPercent)
+{
+    grainTelemetry = telemetry;
+    positionParam  = positionPercent;
+    jitterParam    = jitterPercent;
+
+    if (grainTelemetry != nullptr)
+        startTimerHz (30);
+    else
+        stopTimer();
+}
+
+void SampleDropZoneComponent::timerCallback()
+{
+    if (currentSample != nullptr)
+        repaint (waveArea);
+}
+
 void SampleDropZoneComponent::refreshSnapshot()
 {
     currentSample = sampleManager.getSampleSnapshotForUI (layer);
     lastError.clear();
+    rebuildWaveformCache();
     repaint();
 }
 
@@ -57,6 +81,36 @@ void SampleDropZoneComponent::setErrorText (const juce::String& errorText)
 {
     lastError = errorText;
     repaint();
+}
+
+void SampleDropZoneComponent::rebuildWaveformCache()
+{
+    waveformCache.clear();
+
+    const int width = waveArea.getWidth();
+    if (currentSample == nullptr || currentSample->numSamples <= 0 || width <= 0)
+        return;
+
+    const auto total      = static_cast<juce::int64> (currentSample->numSamples);
+    const int numChannels = currentSample->buffer.getNumChannels();
+    waveformCache.resize (static_cast<std::size_t> (width));
+
+    for (int x = 0; x < width; ++x)
+    {
+        const auto start = static_cast<int> ((static_cast<juce::int64> (x) * total) / width);
+        const auto end   = std::max (start + 1,
+                                     static_cast<int> ((static_cast<juce::int64> (x + 1) * total) / width));
+
+        float minVal = 0.0f;
+        float maxVal = 0.0f;
+        for (int ch = 0; ch < numChannels; ++ch)
+        {
+            const auto range = currentSample->buffer.findMinMax (ch, start, end - start);
+            minVal = std::min (minVal, range.getStart());
+            maxVal = std::max (maxVal, range.getEnd());
+        }
+        waveformCache[static_cast<std::size_t> (x)] = { minVal, maxVal };
+    }
 }
 
 void SampleDropZoneComponent::paint (juce::Graphics& g)
@@ -69,15 +123,12 @@ void SampleDropZoneComponent::paint (juce::Graphics& g)
     g.setColour (isDragHovering ? accent : kCardBorder);
     g.drawRoundedRectangle (bounds, 8.0f, isDragHovering ? 2.0f : 1.2f);
 
-    auto inner = getLocalBounds().reduced (12, 8);
-    auto headerRow = inner.removeFromTop (24);
+    auto headerRow = getLocalBounds().reduced (12, 8).removeFromTop (24);
     headerRow.removeFromRight (156); // button space
 
     g.setColour (accent);
     g.setFont (juce::FontOptions (12.5f, juce::Font::bold));
     g.drawText (badge, headerRow, juce::Justification::centredLeft, true);
-
-    auto waveArea = inner.reduced (2, 4);
 
     if (lastError.isNotEmpty())
     {
@@ -98,41 +149,22 @@ void SampleDropZoneComponent::paint (juce::Graphics& g)
         return;
     }
 
-    // Draw lightweight waveform overview from immutable SampleData buffer
-    const auto infoRow = waveArea.removeFromBottom (18);
+    // Cached waveform overview (min/max per column) — cheap enough to redraw at 30 Hz.
+    const float midY       = static_cast<float> (waveArea.getCentreY());
+    const float halfHeight = static_cast<float> (waveArea.getHeight()) * 0.45f;
+    const bool showGrains  = grainTelemetry != nullptr;
 
-    if (waveArea.getWidth() > 8 && waveArea.getHeight() > 10)
+    g.setColour (accent.withAlpha (showGrains ? 0.45f : 0.85f));
+    for (std::size_t x = 0; x < waveformCache.size(); ++x)
     {
-        juce::Path wavePath;
-        const int width          = waveArea.getWidth();
-        const int totalSamples   = currentSample->numSamples;
-        const float* readPtr     = currentSample->buffer.getReadPointer (0);
-        const float midY         = static_cast<float> (waveArea.getCentreY());
-        const float halfHeight   = static_cast<float> (waveArea.getHeight()) * 0.45f;
-        const int samplesPerBin  = std::max (1, totalSamples / width);
-
-        for (int x = 0; x < width; ++x)
-        {
-            const int startSample = std::min (totalSamples - 1, x * samplesPerBin);
-            const int count       = std::min (samplesPerBin, totalSamples - startSample);
-
-            float minVal = 0.0f;
-            float maxVal = 0.0f;
-            for (int i = 0; i < count; ++i)
-            {
-                const float s = readPtr[startSample + i];
-                minVal = std::min (minVal, s);
-                maxVal = std::max (maxVal, s);
-            }
-
-            const float px = static_cast<float> (waveArea.getX() + x);
-            wavePath.startNewSubPath (px, midY - maxVal * halfHeight);
-            wavePath.lineTo (px, midY - minVal * halfHeight);
-        }
-
-        g.setColour (accent.withAlpha (0.85f));
-        g.strokePath (wavePath, juce::PathStrokeType (1.15f));
+        const auto [minVal, maxVal] = waveformCache[x];
+        g.drawVerticalLine (waveArea.getX() + static_cast<int> (x),
+                            midY - maxVal * halfHeight,
+                            midY - minVal * halfHeight + 1.0f);
     }
+
+    if (showGrains)
+        paintGranularOverlay (g);
 
     const juce::String meta = currentSample->fileName
         + "  |  " + juce::String (currentSample->durationSeconds, 2) + " s"
@@ -141,7 +173,63 @@ void SampleDropZoneComponent::paint (juce::Graphics& g)
 
     g.setColour (kTextSecondary);
     g.setFont (juce::FontOptions (11.5f));
-    g.drawText (meta, infoRow, juce::Justification::centredLeft, true);
+    g.drawText (meta, infoArea, juce::Justification::centredLeft, true);
+}
+
+void SampleDropZoneComponent::paintGranularOverlay (juce::Graphics& g) const
+{
+    const juce::Graphics::ScopedSaveState saveState (g);
+    g.reduceClipRegion (waveArea);
+
+    const float x0     = static_cast<float> (waveArea.getX());
+    const float top    = static_cast<float> (waveArea.getY());
+    const float width  = static_cast<float> (waveArea.getWidth());
+    const float height = static_cast<float> (waveArea.getHeight());
+    const float midY   = top + height * 0.5f;
+
+    const float position = positionParam != nullptr ? positionParam->load() * 0.01f : 0.0f;
+    const float jitter   = jitterParam != nullptr ? jitterParam->load() * 0.01f : 0.0f;
+    const float headX    = x0 + position * width;
+
+    // Jitter zone: where grains may be born (±25 % of the file at 100 % jitter).
+    const float spread = jitter * 0.25f * width;
+    g.setColour (kPlayhead.withAlpha (0.10f));
+    g.fillRect (juce::Rectangle<float> (headX - spread, top, spread * 2.0f, height));
+
+    // Active grains: x = read position, y = stereo pan (L up / R down), size = window x envelope.
+    const int count = std::min (grainTelemetry->numActiveGrains.load (std::memory_order_acquire),
+                                dsp::GrainTelemetry::kMaxGrains);
+
+    for (int i = 0; i < count; ++i)
+    {
+        const auto idx  = static_cast<std::size_t> (i);
+        const float pos = grainTelemetry->positionNorm[idx].load (std::memory_order_relaxed);
+        const float amp = juce::jlimit (0.0f, 1.0f, grainTelemetry->amplitude[idx].load (std::memory_order_relaxed));
+        const float pan = grainTelemetry->pan[idx].load (std::memory_order_relaxed);
+
+        const float cx     = x0 + pos * width;
+        const float cy     = midY + pan * height * 0.38f;
+        const float radius = 2.0f + 5.0f * amp;
+
+        g.setColour (kGrainColour.withAlpha (0.20f + 0.75f * amp));
+        g.fillEllipse (cx - radius, cy - radius, radius * 2.0f, radius * 2.0f);
+    }
+
+    // Playhead (Position).
+    g.setColour (kPlayhead);
+    g.drawLine (headX, top, headX, top + height, 2.0f);
+
+    // Pedagogical legend.
+    g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
+    g.setColour (kTextSecondary);
+    g.drawText ("L", juce::Rectangle<float> (x0 + 4.0f, top + 2.0f, 14.0f, 14.0f), juce::Justification::centred);
+    g.drawText ("R", juce::Rectangle<float> (x0 + 4.0f, top + height - 16.0f, 14.0f, 14.0f), juce::Justification::centred);
+
+    g.setColour (kGrainColour);
+    g.drawText ("Granos activos: " + juce::String (count)
+                    + "  |  Voces: " + juce::String (grainTelemetry->numActiveVoices.load (std::memory_order_relaxed)),
+                juce::Rectangle<float> (x0 + width - 230.0f, top + 2.0f, 226.0f, 14.0f),
+                juce::Justification::centredRight);
 }
 
 void SampleDropZoneComponent::resized()
@@ -149,6 +237,12 @@ void SampleDropZoneComponent::resized()
     auto inner = getLocalBounds().reduced (10, 8);
     auto top   = inner.removeFromTop (24);
     loadButton.setBounds (top.removeFromRight (148));
+
+    auto content = inner.reduced (4, 4);
+    infoArea     = content.removeFromBottom (18);
+    waveArea     = content;
+
+    rebuildWaveformCache();
 }
 
 bool SampleDropZoneComponent::isInterestedInFileDrag (const juce::StringArray& files)
@@ -213,12 +307,13 @@ DonKeySamplerAudioProcessorEditor::DonKeySamplerAudioProcessorEditor (DonKeySamp
       processorRef (p),
       dropZoneA (p.getSampleManager(),
                  dsp::LayerID::GranularA,
-                 "MUESTRA CAPA A (MOTOR GRANULAR)",
+                 "CAPA A · NUBE GRANULAR EN TIEMPO REAL",
                  kAccentLayerA),
       dropZoneB (p.getSampleManager(),
                  dsp::LayerID::ClassicB,
                  "MUESTRA CAPA B (SAMPLER CLASICO / ATAQUE)",
-                 kAccentLayerB)
+                 kAccentLayerB),
+      keyboardComponent (p.getKeyboardState(), juce::MidiKeyboardComponent::horizontalKeyboard)
 {
     // Top Pedagogical Header Controls
     configureToggle (learningModeToggle,
@@ -227,8 +322,11 @@ DonKeySamplerAudioProcessorEditor::DonKeySamplerAudioProcessorEditor (DonKeySamp
                      "Modo Aprendizaje (Tooltips Fisicos)");
     configureKnob (masterLevelKnob, params::masterLevel, "Master", kAccentMaster);
 
-    // Layer A — Granular Controls
+    // Layer A — Granular Controls + live grain visualizer
     addAndMakeVisible (dropZoneA);
+    dropZoneA.attachGranularTelemetry (&p.getGrainTelemetry(),
+                                       p.getAtomicParams().layerAPosition,
+                                       p.getAtomicParams().layerAJitter);
     configureToggle (layerAEnableToggle, layerAEnableAttachment, params::layerAEnabled, "Capa A Activa");
     configureKnob (layerAPositionKnob,  params::layerAPosition,  "Position",   kAccentLayerA);
     configureKnob (layerAGrainSizeKnob, params::layerAGrainSize, "Grain Size", kAccentLayerA);
@@ -249,6 +347,20 @@ DonKeySamplerAudioProcessorEditor::DonKeySamplerAudioProcessorEditor (DonKeySamp
     configureKnob (layerBPanKnob,   params::layerBPan,   "Pan",   kAccentLayerB);
     configureKnob (layerBLevelKnob, params::layerBLevel, "Level", kAccentLayerB);
 
+    // Amp Envelope (ADSR 1)
+    configureKnob (ampAttackKnob,  params::ampAttack,  "Attack",  kAccentEnv);
+    configureKnob (ampDecayKnob,   params::ampDecay,   "Decay",   kAccentEnv);
+    configureKnob (ampSustainKnob, params::ampSustain, "Sustain", kAccentEnv);
+    configureKnob (ampReleaseKnob, params::ampRelease, "Release", kAccentEnv);
+
+    // On-screen keyboard (MIDI 60 = original pitch of the sample)
+    keyboardComponent.setAvailableRange (24, 108);
+    keyboardComponent.setLowestVisibleKey (36);
+    keyboardComponent.setOctaveForMiddleC (4);
+    // Pedagogy: C4 (MIDI 60) plays the sample at its original pitch; each key transposes
+    // the grains by one semitone (speed factor 2^(1/12) ≈ 1.0595).
+    addAndMakeVisible (keyboardComponent);
+
     processorRef.getSampleManager().addListener (this);
     processorRef.getAPVTS().addParameterListener (params::learningMode, this);
 
@@ -256,8 +368,8 @@ DonKeySamplerAudioProcessorEditor::DonKeySamplerAudioProcessorEditor (DonKeySamp
     updateLearningModeState (learningActive);
 
     setResizable (true, true);
-    setResizeLimits (920, 560, 1920, 1200);
-    setSize (1040, 620);
+    setResizeLimits (980, 720, 1920, 1300);
+    setSize (1100, 780);
 }
 
 DonKeySamplerAudioProcessorEditor::~DonKeySamplerAudioProcessorEditor()
@@ -346,11 +458,16 @@ void DonKeySamplerAudioProcessorEditor::paint (juce::Graphics& g)
 {
     g.fillAll (kBgDark);
 
+    auto drawCard = [&g] (juce::Rectangle<int> r, juce::Colour border)
+    {
+        g.setColour (kCardBg);
+        g.fillRoundedRectangle (r.toFloat(), 10.0f);
+        g.setColour (border);
+        g.drawRoundedRectangle (r.toFloat(), 10.0f, 1.4f);
+    };
+
     // Top Header Bar
-    g.setColour (kCardBg);
-    g.fillRoundedRectangle (topBarBounds.toFloat(), 10.0f);
-    g.setColour (kCardBorder);
-    g.drawRoundedRectangle (topBarBounds.toFloat(), 10.0f, 1.2f);
+    drawCard (topBarBounds, kCardBorder);
 
     auto titleArea = topBarBounds.reduced (18, 10);
     g.setColour (kTextPrimary);
@@ -359,17 +476,13 @@ void DonKeySamplerAudioProcessorEditor::paint (juce::Graphics& g)
 
     g.setColour (kTextSecondary);
     g.setFont (juce::FontOptions (12.5f));
-    g.drawText ("Laboratorio Hibrido de Diseno Sonoro  |  Fase 1: Arquitectura APVTS + SampleManager Thread-Safe",
+    g.drawText ("Laboratorio Hibrido de Diseno Sonoro  |  Fase 2: Motor Granular en tiempo real",
                 titleArea,
                 juce::Justification::centredLeft,
                 true);
 
-    // Layer A Card
-    g.setColour (kCardBg);
-    g.fillRoundedRectangle (layerACardBounds.toFloat(), 10.0f);
-    g.setColour (kAccentLayerA.withAlpha (0.45f));
-    g.drawRoundedRectangle (layerACardBounds.toFloat(), 10.0f, 1.4f);
-
+    // Layer cards
+    drawCard (layerACardBounds, kAccentLayerA.withAlpha (0.45f));
     g.setColour (kAccentLayerA);
     g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
     g.drawText ("CAPA A  —  MOTOR GRANULAR",
@@ -377,16 +490,20 @@ void DonKeySamplerAudioProcessorEditor::paint (juce::Graphics& g)
                 juce::Justification::centredLeft,
                 true);
 
-    // Layer B Card
-    g.setColour (kCardBg);
-    g.fillRoundedRectangle (layerBCardBounds.toFloat(), 10.0f);
-    g.setColour (kAccentLayerB.withAlpha (0.45f));
-    g.drawRoundedRectangle (layerBCardBounds.toFloat(), 10.0f, 1.4f);
-
+    drawCard (layerBCardBounds, kAccentLayerB.withAlpha (0.45f));
     g.setColour (kAccentLayerB);
     g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-    g.drawText ("CAPA B  —  SAMPLER CLASICO / ATAQUE",
+    g.drawText ("CAPA B  —  SAMPLER CLASICO / ATAQUE  (Fase 3)",
                 layerBCardBounds.reduced (16, 12).removeFromTop (24),
+                juce::Justification::centredLeft,
+                true);
+
+    // Envelope card
+    drawCard (envCardBounds, kAccentEnv.withAlpha (0.45f));
+    g.setColour (kAccentEnv);
+    g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
+    g.drawText ("ENVOLVENTE AMP (ADSR 1)",
+                envCardBounds.reduced (14, 8).removeFromTop (18),
                 juce::Justification::centredLeft,
                 true);
 
@@ -408,14 +525,16 @@ void DonKeySamplerAudioProcessorEditor::resized()
 {
     auto area = getLocalBounds().reduced (14);
 
-    topBarBounds         = area.removeFromTop (76);
+    topBarBounds = area.removeFromTop (76);
     area.removeFromTop (10);
-    pipelineFooterBounds = area.removeFromBottom (36);
+    pipelineFooterBounds = area.removeFromBottom (30);
+    area.removeFromBottom (10);
+    auto bottomRow = area.removeFromBottom (118);
     area.removeFromBottom (10);
 
     // Top bar layout
     {
-        auto topInner = topBarBounds.reduced (16, 6);
+        auto topInner   = topBarBounds.reduced (16, 6);
         auto masterArea = topInner.removeFromRight (92);
         masterLevelKnob.label.setBounds (masterArea.removeFromTop (16));
         masterLevelKnob.slider.setBounds (masterArea);
@@ -424,12 +543,6 @@ void DonKeySamplerAudioProcessorEditor::resized()
         learningModeToggle.setBounds (topInner.removeFromRight (255).reduced (0, 16));
     }
 
-    // Dual-layer side-by-side cards
-    const int halfWidth = (area.getWidth() - 12) / 2;
-    layerACardBounds = area.removeFromLeft (halfWidth);
-    area.removeFromLeft (12);
-    layerBCardBounds = area;
-
     auto layoutKnobCell = [] (LabeledKnob& knob, juce::Rectangle<int> cell)
     {
         auto padded = cell.reduced (4, 2);
@@ -437,28 +550,47 @@ void DonKeySamplerAudioProcessorEditor::resized()
         knob.slider.setBounds (padded);
     };
 
+    // Bottom row: ADSR card + on-screen keyboard
+    {
+        envCardBounds = bottomRow.removeFromLeft (420);
+        bottomRow.removeFromLeft (12);
+        keyboardComponent.setBounds (bottomRow);
+
+        auto envInner = envCardBounds.reduced (10, 8);
+        envInner.removeFromTop (18);
+        const int w = envInner.getWidth() / 4;
+        layoutKnobCell (ampAttackKnob,  envInner.removeFromLeft (w));
+        layoutKnobCell (ampDecayKnob,   envInner.removeFromLeft (w));
+        layoutKnobCell (ampSustainKnob, envInner.removeFromLeft (w));
+        layoutKnobCell (ampReleaseKnob, envInner);
+    }
+
+    // Dual-layer side-by-side cards
+    const int halfWidth = (area.getWidth() - 12) / 2;
+    layerACardBounds    = area.removeFromLeft (halfWidth);
+    area.removeFromLeft (12);
+    layerBCardBounds = area;
+
     // Layer A Interior
     {
-        auto innerA = layerACardBounds.reduced (14, 12);
+        auto innerA  = layerACardBounds.reduced (14, 12);
         auto headerA = innerA.removeFromTop (26);
         layerAEnableToggle.setBounds (headerA.removeFromRight (130));
 
         innerA.removeFromTop (8);
-        dropZoneA.setBounds (innerA.removeFromTop (124));
-        innerA.removeFromTop (10);
+        dropZoneA.setBounds (innerA.removeFromTop (juce::jmax (130, innerA.getHeight() / 2 - 10)));
+        innerA.removeFromTop (8);
 
         auto row1 = innerA.removeFromTop (innerA.getHeight() / 2);
         auto row2 = innerA;
 
-        const int colsRow1 = 4;
-        const int w1 = row1.getWidth() / colsRow1;
+        const int w1 = row1.getWidth() / 4;
         layoutKnobCell (layerAPositionKnob,  row1.removeFromLeft (w1));
         layoutKnobCell (layerAGrainSizeKnob, row1.removeFromLeft (w1));
         layoutKnobCell (layerADensityKnob,   row1.removeFromLeft (w1));
         layoutKnobCell (layerAJitterKnob,    row1);
 
-        const int colsRow2 = 3;
-        const int w2 = row2.getWidth() / colsRow2;
+        const int w2 = row2.getWidth() / 3;
         layoutKnobCell (layerAPitchKnob, row2.removeFromLeft (w2));
         layoutKnobCell (layerAPanKnob,   row2.removeFromLeft (w2));
         layoutKnobCell (layerALevelKnob, row2);
@@ -466,12 +598,12 @@ void DonKeySamplerAudioProcessorEditor::resized()
 
     // Layer B Interior
     {
-        auto innerB = layerBCardBounds.reduced (14, 12);
+        auto innerB  = layerBCardBounds.reduced (14, 12);
         auto headerB = innerB.removeFromTop (26);
         layerBEnableToggle.setBounds (headerB.removeFromRight (130));
 
         innerB.removeFromTop (8);
-        dropZoneB.setBounds (innerB.removeFromTop (124));
+        dropZoneB.setBounds (innerB.removeFromTop (juce::jmax (110, innerB.getHeight() / 2 - 40)));
         innerB.removeFromTop (8);
 
         auto toggleStrip = innerB.removeFromTop (26);

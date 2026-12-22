@@ -30,7 +30,7 @@ Separación estricta entre DSP, estado/gestión de muestras e interfaz gráfica:
 ## Hoja de Ruta por Fases
 
 - [x] **Fase 1 (Base & Arquitectura):** `CMakeLists.txt` multiplataforma (`VST3` + `Standalone`), estructura `Source/{DSP,Core,UI}`, `APVTS` para Capa A (Granular) y Capa B (Clásica), `SampleManager` thread-safe lock-free y verificación con `CTest`.
-- [ ] **Fase 2 (Motor Granular — Capa A):** Pool polifónico/denso de granos en tiempo real, ventanas suavizadas (Hann/Tukey), `Position`, `Grain Size`, `Density`, `Jitter`, `Pitch` independiente del tiempo y telemetría visual de granos activos.
+- [x] **Fase 2 (Motor Granular — Capa A):** `GranularEngine` en tiempo real (8 voces MIDI, pool de 256 granos, ventana Hann tabulada, interpolación Hermite, spawn con precisión de muestra), `Position`, `Grain Size`, `Density`, `Jitter` (posición, tiempo y paneo), `Pitch` independiente del tiempo con compensación de sample-rate, ADSR de amplitud, teclado MIDI en pantalla, visualizador de forma de onda con partículas de granos en vivo y suite de pruebas DSP (afinación por Goertzel, polifonía, hot-swap, CPU).
 - [ ] **Fase 3 (Sampler Clásico + Filtros + Modulación + FX Master):** Capa B con `Start/End/Loop` y `Classic Repitch`, filtros (`Low-Pass`, `High-Pass`, `Comb`, `Formant`), 2 ADSR, 2 LFO, `Envelope Follower`, 4 Macros y cadena Master (`Saturación`, `Pitch Shifter`, `Short Metallic Delay`, `Freeze Reverb`).
 - [ ] **Fase 4 (UI Pedagógica Avanzada):** Visualizador en tiempo real de forma de onda + partículas de granos activos, barra superior con 4 Macros y flujo visual interactivo.
 

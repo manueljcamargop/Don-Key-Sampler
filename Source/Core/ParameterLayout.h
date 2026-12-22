@@ -36,6 +36,13 @@ inline constexpr const char* layerBPan       = "layerB_pan";
 inline constexpr const char* layerBLevel     = "layerB_level";
 
 //==============================================================================
+// Amplitude Envelope (ADSR 1 — Amp)
+inline constexpr const char* ampAttack       = "ampEnv_attack";
+inline constexpr const char* ampDecay        = "ampEnv_decay";
+inline constexpr const char* ampSustain      = "ampEnv_sustain";
+inline constexpr const char* ampRelease      = "ampEnv_release";
+
+//==============================================================================
 // Global / Pedagogical Controls (Phase 1 Foundation)
 inline constexpr const char* masterLevel     = "master_level";
 inline constexpr const char* learningMode    = "ui_learningMode";

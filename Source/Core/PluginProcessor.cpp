@@ -48,6 +48,11 @@ void DonKeySamplerAudioProcessor::bindAtomicParameterPointers()
     paramRefs.layerBPan       = apvts.getRawParameterValue (params::layerBPan);
     paramRefs.layerBLevel     = apvts.getRawParameterValue (params::layerBLevel);
 
+    paramRefs.ampAttack       = apvts.getRawParameterValue (params::ampAttack);
+    paramRefs.ampDecay        = apvts.getRawParameterValue (params::ampDecay);
+    paramRefs.ampSustain      = apvts.getRawParameterValue (params::ampSustain);
+    paramRefs.ampRelease      = apvts.getRawParameterValue (params::ampRelease);
+
     paramRefs.masterLevel     = apvts.getRawParameterValue (params::masterLevel);
     paramRefs.learningMode    = apvts.getRawParameterValue (params::learningMode);
 
@@ -67,6 +72,10 @@ void DonKeySamplerAudioProcessor::bindAtomicParameterPointers()
     jassert (paramRefs.layerBRepitch   != nullptr);
     jassert (paramRefs.layerBPan       != nullptr);
     jassert (paramRefs.layerBLevel     != nullptr);
+    jassert (paramRefs.ampAttack       != nullptr);
+    jassert (paramRefs.ampDecay        != nullptr);
+    jassert (paramRefs.ampSustain      != nullptr);
+    jassert (paramRefs.ampRelease      != nullptr);
     jassert (paramRefs.masterLevel     != nullptr);
     jassert (paramRefs.learningMode    != nullptr);
 }
@@ -97,7 +106,8 @@ bool DonKeySamplerAudioProcessor::isMidiEffect() const
 
 double DonKeySamplerAudioProcessor::getTailLengthSeconds() const
 {
-    return 0.0;
+    // The cloud keeps sounding for the Amp Release time plus the longest grain (500 ms).
+    return static_cast<double> (paramRefs.ampRelease->load()) * 0.001 + 0.5;
 }
 
 int DonKeySamplerAudioProcessor::getNumPrograms()
@@ -123,15 +133,46 @@ void DonKeySamplerAudioProcessor::changeProgramName (int /*index*/, const juce::
 {
 }
 
+dsp::GranularParams DonKeySamplerAudioProcessor::readGranularParams() const noexcept
+{
+    dsp::GranularParams p;
+    p.positionNorm   = paramRefs.layerAPosition->load() * 0.01f;
+    p.grainSizeMs    = paramRefs.layerAGrainSize->load();
+    p.densityHz      = paramRefs.layerADensity->load();
+    p.jitterNorm     = paramRefs.layerAJitter->load() * 0.01f;
+    p.pitchSemitones = paramRefs.layerAPitch->load();
+    p.pan            = paramRefs.layerAPan->load();
+    p.attackMs       = paramRefs.ampAttack->load();
+    p.decayMs        = paramRefs.ampDecay->load();
+    p.sustain        = paramRefs.ampSustain->load() * 0.01f;
+    p.releaseMs      = paramRefs.ampRelease->load();
+    return p;
+}
+
 void DonKeySamplerAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)
 {
     currentSpec.sampleRate = sampleRate;
     currentSpec.blockSize  = static_cast<std::uint32_t> (juce::jmax (1, samplesPerBlock));
     currentSpec.channels   = static_cast<std::uint32_t> (juce::jmax (1, getTotalNumOutputChannels()));
+
+    const int preparedBlockSize = juce::jmax (1, samplesPerBlock);
+
+    granularEngine.prepare (sampleRate, preparedBlockSize);
+    granularEngine.setParameters (readGranularParams());
+    layerABuffer.setSize (2, preparedBlockSize, false, true, false);
+
+    // 20 ms ramps remove "zipper noise" when Level/Master are moved or automated.
+    layerAGain.reset (sampleRate, 0.02);
+    masterGain.reset (sampleRate, 0.02);
+    layerAGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (paramRefs.layerALevel->load(), -59.9f));
+    masterGain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (paramRefs.masterLevel->load(), -59.9f));
+
+    keyboardState.reset();
 }
 
 void DonKeySamplerAudioProcessor::releaseResources()
 {
+    granularEngine.reset();
 }
 
 bool DonKeySamplerAudioProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -143,21 +184,91 @@ bool DonKeySamplerAudioProcessor::isBusesLayoutSupported (const BusesLayout& lay
     return true;
 }
 
+void DonKeySamplerAudioProcessor::handleMidiEvent (const juce::MidiMessage& message) noexcept
+{
+    if (message.isNoteOn())
+        granularEngine.noteOn (message.getNoteNumber(), message.getFloatVelocity());
+    else if (message.isNoteOff())
+        granularEngine.noteOff (message.getNoteNumber());
+    else if (message.isAllNotesOff() || message.isAllSoundOff())
+        granularEngine.allNotesOff();
+}
+
 void DonKeySamplerAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer,
                                                 juce::MidiBuffer& midiMessages)
 {
     juce::ScopedNoDenormals noDenormals;
-    juce::ignoreUnused (midiMessages);
 
-    // Phase 1 skeleton: clear audio outputs cleanly and verify lock-free sample leases.
+    const int numSamples  = buffer.getNumSamples();
+    const int numChannels = buffer.getNumChannels();
+
+    // Merge notes played on the on-screen keyboard into the host MIDI stream.
+    keyboardState.processNextMidiBuffer (midiMessages, 0, numSamples, true);
+
     buffer.clear();
+    if (numSamples <= 0 || numChannels <= 0)
+        return;
 
+    if (layerABuffer.getNumSamples() < numSamples)
+    {
+        jassertfalse; // host exceeded the block size announced in prepareToPlay()
+        layerABuffer.setSize (2, numSamples, false, false, true);
+    }
+    layerABuffer.clear (0, numSamples);
+
+    granularEngine.setParameters (readGranularParams());
+
+    // Lock-free sample leases (no locks, no allocations on the audio thread).
     const auto leaseA = sampleManager.acquireSampleForAudioThread (dsp::LayerID::GranularA);
     const auto leaseB = sampleManager.acquireSampleForAudioThread (dsp::LayerID::ClassicB);
-    juce::ignoreUnused (leaseA, leaseB);
+    juce::ignoreUnused (leaseB); // Layer B (Classic Sampler) arrives in Phase 3.
 
-    // Phase 2 will render Layer A (Granular Engine) using `leaseA` + `paramRefs.layerA*`.
-    // Phase 3 will render Layer B (Classic Sampler), filters, modulation & master FX.
+    const juce::AudioBuffer<float>* sourceA = leaseA ? &leaseA->buffer : nullptr;
+    const double sourceRateA                = leaseA ? leaseA->sampleRate : 0.0;
+
+    //--------------------------------------------------------------------------
+    // Layer A: render between MIDI events so every note starts on its exact sample.
+    int cursor = 0;
+    for (const auto metadata : midiMessages)
+    {
+        const int eventPos = juce::jlimit (0, numSamples, metadata.samplePosition);
+        if (eventPos > cursor)
+        {
+            granularEngine.render (layerABuffer, cursor, eventPos - cursor, sourceA, sourceRateA);
+            cursor = eventPos;
+        }
+        handleMidiEvent (metadata.getMessage());
+    }
+    if (cursor < numSamples)
+        granularEngine.render (layerABuffer, cursor, numSamples - cursor, sourceA, sourceRateA);
+
+    //--------------------------------------------------------------------------
+    // Hybrid summing bus → Master (filters & FX chain are inserted here in Phase 3).
+    const bool layerAOn = paramRefs.layerAEnabled->load() >= 0.5f;
+    layerAGain.setTargetValue (layerAOn ? juce::Decibels::decibelsToGain (paramRefs.layerALevel->load(), -59.9f) : 0.0f);
+    masterGain.setTargetValue (juce::Decibels::decibelsToGain (paramRefs.masterLevel->load(), -59.9f));
+
+    const float* aL = layerABuffer.getReadPointer (0);
+    const float* aR = layerABuffer.getReadPointer (1);
+    float* outL     = buffer.getWritePointer (0);
+    float* outR     = numChannels > 1 ? buffer.getWritePointer (1) : nullptr;
+
+    for (int i = 0; i < numSamples; ++i)
+    {
+        const float gain = layerAGain.getNextValue() * masterGain.getNextValue();
+
+        if (outR != nullptr)
+        {
+            outL[i] = aL[i] * gain;
+            outR[i] = aR[i] * gain;
+        }
+        else
+        {
+            outL[i] = 0.5f * (aL[i] + aR[i]) * gain; // mono fold-down
+        }
+    }
+
+    granularEngine.publishTelemetry (grainTelemetry);
 }
 
 bool DonKeySamplerAudioProcessor::hasEditor() const

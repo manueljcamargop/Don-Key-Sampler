@@ -11,6 +11,7 @@
 #include "Core/ParameterLayout.h"
 #include "Core/SampleManager.h"
 #include "DSP/EngineTypes.h"
+#include "DSP/GranularEngine.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -64,7 +65,13 @@ public:
     core::SampleManager& getSampleManager() noexcept             { return sampleManager; }
     const core::SampleManager& getSampleManager() const noexcept { return sampleManager; }
 
-    /** Lock-free cached atomic parameter pointers for real-time DSP access (Phase 2+). */
+    /** On-screen keyboard state (merged into the incoming MIDI in processBlock). */
+    juce::MidiKeyboardState& getKeyboardState() noexcept { return keyboardState; }
+
+    /** Lock-free grain snapshot for the waveform/grain visualizer. */
+    const dsp::GrainTelemetry& getGrainTelemetry() const noexcept { return grainTelemetry; }
+
+    /** Lock-free cached atomic parameter pointers for real-time DSP access. */
     struct AtomicParameterRefs
     {
         // Layer A (Granular)
@@ -87,6 +94,12 @@ public:
         std::atomic<float>* layerBPan       = nullptr;
         std::atomic<float>* layerBLevel     = nullptr;
 
+        // Amp Envelope (ADSR 1)
+        std::atomic<float>* ampAttack       = nullptr;
+        std::atomic<float>* ampDecay        = nullptr;
+        std::atomic<float>* ampSustain      = nullptr;
+        std::atomic<float>* ampRelease      = nullptr;
+
         // Global
         std::atomic<float>* masterLevel     = nullptr;
         std::atomic<float>* learningMode    = nullptr;
@@ -96,11 +109,20 @@ public:
 
 private:
     void bindAtomicParameterPointers();
+    dsp::GranularParams readGranularParams() const noexcept;
+    void handleMidiEvent (const juce::MidiMessage& message) noexcept;
 
     juce::AudioProcessorValueTreeState apvts;
     AtomicParameterRefs paramRefs;
     core::SampleManager sampleManager;
     dsp::EngineSpec currentSpec;
+
+    dsp::GranularEngine granularEngine;
+    dsp::GrainTelemetry grainTelemetry;
+    juce::AudioBuffer<float> layerABuffer;
+    juce::SmoothedValue<float> layerAGain { 0.0f };
+    juce::SmoothedValue<float> masterGain { 1.0f };
+    juce::MidiKeyboardState keyboardState;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DonKeySamplerAudioProcessor)
 };

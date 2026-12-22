@@ -11,7 +11,7 @@ if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "Static MSVC runtime")
 endif()
 
-project(DonKeySampler VERSION 0.1.0 LANGUAGES C CXX)
+project(DonKeySampler VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -68,6 +68,8 @@ target_include_directories(DonKeySampler PUBLIC
 
 target_sources(DonKeySampler PRIVATE
     Source/DSP/EngineTypes.h
+    Source/DSP/GranularEngine.h
+    Source/DSP/GranularEngine.cpp
     Source/Core/ParameterLayout.h
     Source/Core/ParameterLayout.cpp
     Source/Core/SampleManager.h
@@ -108,6 +110,8 @@ if(DONKEY_BUILD_TESTS)
 
     target_sources(DonKeySamplerTests PRIVATE
         Source/DSP/EngineTypes.h
+        Source/DSP/GranularEngine.h
+        Source/DSP/GranularEngine.cpp
         Source/Core/ParameterLayout.h
         Source/Core/ParameterLayout.cpp
         Source/Core/SampleManager.h
@@ -116,7 +120,10 @@ if(DONKEY_BUILD_TESTS)
         Source/Core/PluginProcessor.cpp
         Source/UI/PluginEditor.h
         Source/UI/PluginEditor.cpp
+        Tests/TestSuites.h
+        Tests/TestMain.cpp
         Tests/Phase1Tests.cpp
+        Tests/Phase2Tests.cpp
     )
 
     target_compile_definitions(DonKeySamplerTests PRIVATE
@@ -139,5 +146,5 @@ if(DONKEY_BUILD_TESTS)
     )
 
     enable_testing()
-    add_test(NAME Phase1FoundationTests COMMAND DonKeySamplerTests)
+    add_test(NAME DonKeySamplerAllTests COMMAND DonKeySamplerTests)
 endif()

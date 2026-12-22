@@ -60,7 +60,7 @@ namespace
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> layout;
-    layout.reserve (18);
+    layout.reserve (22);
 
     //==========================================================================
     // Layer A — Granular Synthesis Engine
@@ -171,6 +171,36 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatDecibels)));
 
     //==========================================================================
+    // Amplitude Envelope (ADSR 1)
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { ampAttack, 1 },
+        "Amp Attack",
+        juce::NormalisableRange<float> (0.5f, 5000.0f, 0.1f, 0.3f),
+        15.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatMilliseconds)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { ampDecay, 1 },
+        "Amp Decay",
+        juce::NormalisableRange<float> (1.0f, 5000.0f, 0.1f, 0.3f),
+        250.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatMilliseconds)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { ampSustain, 1 },
+        "Amp Sustain",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f, 1.0f),
+        80.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatPercent)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { ampRelease, 1 },
+        "Amp Release",
+        juce::NormalisableRange<float> (5.0f, 10000.0f, 0.1f, 0.3f),
+        600.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatMilliseconds)));
+
+    //==========================================================================
     // Global Output & Pedagogical Learning Mode
     layout.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { masterLevel, 1 },
@@ -222,6 +252,15 @@ juce::String getPedagogicalTooltip (const juce::String& parameterID)
         return "Pan Capa B: Posición espacial izquierda/derecha del transitorio o sampler clásico en el campo estéreo.";
     if (parameterID == layerBLevel)
         return "Level Capa B (dB): Ganancia en decibelios del sampler clásico antes del sumador híbrido.";
+
+    if (parameterID == ampAttack)
+        return "Attack (ms): Tiempo que tarda la amplitud en subir de 0 al máximo al pulsar una nota. Ataques cortos (<10 ms) suenan percusivos; largos crean entradas tipo 'swell' o pad.";
+    if (parameterID == ampDecay)
+        return "Decay (ms): Tiempo de caída desde el pico del ataque hasta el nivel de Sustain, como la energía que pierde una cuerda justo después de ser pulsada.";
+    if (parameterID == ampSustain)
+        return "Sustain (%): Nivel de amplitud que se mantiene mientras la tecla sigue pulsada. Es un nivel, no un tiempo.";
+    if (parameterID == ampRelease)
+        return "Release (ms): Tiempo que tarda el sonido en extinguirse al soltar la tecla; simula la resonancia residual de un cuerpo o una sala.";
 
     if (parameterID == masterLevel)
         return "Master Level (dB): Controla la amplitud final en la salida del plugin tras sumar Capa A + Capa B y la cadena de procesado.";

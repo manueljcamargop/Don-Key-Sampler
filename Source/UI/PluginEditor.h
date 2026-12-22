@@ -10,20 +10,28 @@
 
 #include "Core/PluginProcessor.h"
 #include "Core/SampleManager.h"
+#include "DSP/GranularEngine.h"
 
+#include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <atomic>
 #include <memory>
+#include <utility>
+#include <vector>
 
 namespace donkey::ui
 {
 
 /**
  * Drag-and-drop waveform loader card for a single layer (Granular A or Classic B).
- * Displays decoded file metadata + waveform overview and dispatches async loads to SampleManager.
+ * For Layer A it also becomes the real-time grain visualizer: playhead (Position),
+ * jitter zone and every active grain drawn as a particle (x = read position,
+ * y = stereo pan, size/brightness = Hann window x envelope).
  */
 class SampleDropZoneComponent final : public juce::Component,
-                                      public juce::FileDragAndDropTarget
+                                      public juce::FileDragAndDropTarget,
+                                      private juce::Timer
 {
 public:
     SampleDropZoneComponent (core::SampleManager& manager,
@@ -33,6 +41,11 @@ public:
 
     void refreshSnapshot();
     void setErrorText (const juce::String& errorText);
+
+    /** Enables the live grain overlay (Layer A only). Pointers must outlive this component. */
+    void attachGranularTelemetry (const dsp::GrainTelemetry* telemetry,
+                                  const std::atomic<float>* positionPercent,
+                                  const std::atomic<float>* jitterPercent);
 
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -44,7 +57,10 @@ public:
     void filesDropped (const juce::StringArray& files, int x, int y) override;
 
 private:
+    void timerCallback() override;
     void openFileChooser();
+    void rebuildWaveformCache();
+    void paintGranularOverlay (juce::Graphics& g) const;
 
     core::SampleManager& sampleManager;
     dsp::LayerID layer;
@@ -55,16 +71,24 @@ private:
     juce::String lastError;
     bool isDragHovering = false;
 
+    juce::Rectangle<int> waveArea;
+    juce::Rectangle<int> infoArea;
+    std::vector<std::pair<float, float>> waveformCache; ///< min/max per pixel column
+
+    const dsp::GrainTelemetry* grainTelemetry = nullptr;
+    const std::atomic<float>* positionParam   = nullptr;
+    const std::atomic<float>* jitterParam     = nullptr;
+
     juce::TextButton loadButton { "Cargar WAV / AIFF..." };
     std::unique_ptr<juce::FileChooser> activeChooser;
 };
 
 //==============================================================================
 /**
- * Phase 1 Pedagogical Skeleton Editor:
+ * Phase 2 Pedagogical Editor:
  * - Explicit left-to-right signal flow header + Learning Mode toggle (physics tooltips).
- * - Layer A (Granular) & Layer B (Classic / Attack) panels bound to APVTS.
- * - Thread-safe WAV/AIFF/FLAC drag & drop + file browser wired to SampleManager.
+ * - Layer A (Granular, with live grain visualizer) & Layer B (Classic / Attack) panels.
+ * - Amp ADSR section + on-screen MIDI keyboard to play the cloud without a controller.
  */
 class DonKeySamplerAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                                 private core::SampleManager::Listener,
@@ -141,12 +165,22 @@ private:
     LabeledKnob layerBPanKnob;
     LabeledKnob layerBLevelKnob;
 
+    // Amp Envelope (ADSR 1)
+    LabeledKnob ampAttackKnob;
+    LabeledKnob ampDecayKnob;
+    LabeledKnob ampSustainKnob;
+    LabeledKnob ampReleaseKnob;
+
+    // On-screen MIDI keyboard
+    juce::MidiKeyboardComponent keyboardComponent;
+
     // Tooltip engine controlled by Modo Aprendizaje
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
 
     juce::Rectangle<int> topBarBounds;
     juce::Rectangle<int> layerACardBounds;
     juce::Rectangle<int> layerBCardBounds;
+    juce::Rectangle<int> envCardBounds;
     juce::Rectangle<int> pipelineFooterBounds;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DonKeySamplerAudioProcessorEditor)
