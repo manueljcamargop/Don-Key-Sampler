@@ -10,11 +10,14 @@
 
 #include "Core/PluginProcessor.h"
 #include "Core/SampleManager.h"
+#include "DSP/ClassicSamplerEngine.h"
 #include "DSP/GranularEngine.h"
+#include "UI/DonKeyLookAndFeel.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_basics/juce_gui_basics.h>
 
+#include <array>
 #include <atomic>
 #include <memory>
 #include <utility>
@@ -24,10 +27,9 @@ namespace donkey::ui
 {
 
 /**
- * Drag-and-drop waveform loader card for a single layer (Granular A or Classic B).
- * For Layer A it also becomes the real-time grain visualizer: playhead (Position),
- * jitter zone and every active grain drawn as a particle (x = read position,
- * y = stereo pan, size/brightness = Hann window x envelope).
+ * Scope-style drag-and-drop waveform loader card for Layer A (Granular) or Layer B (Classic).
+ * - Layer A: draws Position playhead, Jitter scatter zone, and live grain particles.
+ * - Layer B: draws shaded Start/End playback window and live Classic playhead.
  */
 class SampleDropZoneComponent final : public juce::Component,
                                       public juce::FileDragAndDropTarget,
@@ -42,10 +44,13 @@ public:
     void refreshSnapshot();
     void setErrorText (const juce::String& errorText);
 
-    /** Enables the live grain overlay (Layer A only). Pointers must outlive this component. */
     void attachGranularTelemetry (const dsp::GrainTelemetry* telemetry,
                                   const std::atomic<float>* positionPercent,
                                   const std::atomic<float>* jitterPercent);
+
+    void attachClassicTelemetry (const dsp::ClassicTelemetry* telemetry,
+                                 const std::atomic<float>* startPercent,
+                                 const std::atomic<float>* endPercent);
 
     void paint (juce::Graphics& g) override;
     void resized() override;
@@ -61,6 +66,7 @@ private:
     void openFileChooser();
     void rebuildWaveformCache();
     void paintGranularOverlay (juce::Graphics& g) const;
+    void paintClassicOverlay (juce::Graphics& g) const;
 
     core::SampleManager& sampleManager;
     dsp::LayerID layer;
@@ -73,22 +79,28 @@ private:
 
     juce::Rectangle<int> waveArea;
     juce::Rectangle<int> infoArea;
-    std::vector<std::pair<float, float>> waveformCache; ///< min/max per pixel column
+    std::vector<std::pair<float, float>> waveformCache;
 
+    // Layer A telemetry
     const dsp::GrainTelemetry* grainTelemetry = nullptr;
     const std::atomic<float>* positionParam   = nullptr;
     const std::atomic<float>* jitterParam     = nullptr;
 
-    juce::TextButton loadButton { "Cargar WAV / AIFF..." };
+    // Layer B telemetry
+    const dsp::ClassicTelemetry* classicTelemetry = nullptr;
+    const std::atomic<float>* startParam          = nullptr;
+    const std::atomic<float>* endParam            = nullptr;
+
+    juce::TextButton loadButton { "Cargar..." };
     std::unique_ptr<juce::FileChooser> activeChooser;
 };
 
 //==============================================================================
 /**
- * Phase 2 Pedagogical Editor:
- * - Explicit left-to-right signal flow header + Learning Mode toggle (physics tooltips).
- * - Layer A (Granular, with live grain visualizer) & Layer B (Classic / Attack) panels.
- * - Amp ADSR section + on-screen MIDI keyboard to play the cloud without a controller.
+ * Phase 4 "Estudio / Hardware Don-Key" Editor:
+ * - Top bar: Don-Key logo + 4 big assignable Macros + Learning Mode + Master Level.
+ * - Strict left-to-right flow: [1] Fuentes (A+B) → [2] Filtros & Modulación → [3] FX Master → Salida.
+ * - Bottom strip: on-screen MIDI keyboard + pedagogical signal-flow footer.
  */
 class DonKeySamplerAudioProcessorEditor final : public juce::AudioProcessorEditor,
                                                 private core::SampleManager::Listener,
@@ -102,8 +114,9 @@ public:
     void resized() override;
 
 private:
-    using SliderAttachment = juce::AudioProcessorValueTreeState::SliderAttachment;
-    using ButtonAttachment = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    using SliderAttachment   = juce::AudioProcessorValueTreeState::SliderAttachment;
+    using ButtonAttachment   = juce::AudioProcessorValueTreeState::ButtonAttachment;
+    using ComboBoxAttachment = juce::AudioProcessorValueTreeState::ComboBoxAttachment;
 
     struct LabeledKnob
     {
@@ -112,15 +125,27 @@ private:
         std::unique_ptr<SliderAttachment> attachment;
     };
 
+    struct LabeledCombo
+    {
+        juce::ComboBox box;
+        std::unique_ptr<ComboBoxAttachment> attachment;
+    };
+
     void configureKnob (LabeledKnob& knob,
                         const juce::String& paramID,
                         const juce::String& titleText,
-                        juce::Colour accentColour);
+                        juce::Colour accentColour,
+                        int textBoxWidth = 64);
 
     void configureToggle (juce::ToggleButton& button,
                           std::unique_ptr<ButtonAttachment>& attachment,
                           const juce::String& paramID,
-                          const juce::String& buttonText);
+                          const juce::String& buttonText,
+                          juce::Colour ledColour);
+
+    void configureCombo (LabeledCombo& combo,
+                         const juce::String& paramID,
+                         const juce::StringArray& items);
 
     void updateLearningModeState (bool enabled);
 
@@ -133,55 +158,70 @@ private:
     void parameterChanged (const juce::String& parameterID, float newValue) override;
 
     DonKeySamplerAudioProcessor& processorRef;
+    DonKeyLookAndFeel lookAndFeel;
+    juce::Image logoImage;
 
-    // Top Pedagogical Bar
+    // Top bar: 4 Big Macros + Learning Mode + Master
+    std::array<LabeledKnob, 4> macroKnobs;
+    std::array<LabeledCombo, 4> macroTargets;
     juce::ToggleButton learningModeToggle;
     std::unique_ptr<ButtonAttachment> learningModeAttachment;
     LabeledKnob masterLevelKnob;
 
-    // Layer A — Granular Engine Controls
+    // Column 1 — Layer A (Granular)
     SampleDropZoneComponent dropZoneA;
     juce::ToggleButton layerAEnableToggle;
     std::unique_ptr<ButtonAttachment> layerAEnableAttachment;
-    LabeledKnob layerAPositionKnob;
-    LabeledKnob layerAGrainSizeKnob;
-    LabeledKnob layerADensityKnob;
-    LabeledKnob layerAJitterKnob;
-    LabeledKnob layerAPitchKnob;
-    LabeledKnob layerAPanKnob;
-    LabeledKnob layerALevelKnob;
+    LabeledKnob layerAPositionKnob, layerAGrainSizeKnob, layerADensityKnob, layerAJitterKnob;
+    LabeledKnob layerAPitchKnob, layerAPanKnob, layerALevelKnob;
 
-    // Layer B — Classic / Attack Controls
+    // Column 1 — Layer B (Classic / Attack)
     SampleDropZoneComponent dropZoneB;
-    juce::ToggleButton layerBEnableToggle;
-    std::unique_ptr<ButtonAttachment> layerBEnableAttachment;
-    juce::ToggleButton layerBLoopToggle;
-    std::unique_ptr<ButtonAttachment> layerBLoopAttachment;
-    juce::ToggleButton layerBRepitchToggle;
-    std::unique_ptr<ButtonAttachment> layerBRepitchAttachment;
-    LabeledKnob layerBStartKnob;
-    LabeledKnob layerBEndKnob;
-    LabeledKnob layerBPitchKnob;
-    LabeledKnob layerBPanKnob;
-    LabeledKnob layerBLevelKnob;
+    juce::ToggleButton layerBEnableToggle, layerBLoopToggle, layerBRepitchToggle;
+    std::unique_ptr<ButtonAttachment> layerBEnableAttachment, layerBLoopAttachment, layerBRepitchAttachment;
+    LabeledKnob layerBStartKnob, layerBEndKnob, layerBPitchKnob, layerBPanKnob, layerBLevelKnob;
 
-    // Amp Envelope (ADSR 1)
-    LabeledKnob ampAttackKnob;
-    LabeledKnob ampDecayKnob;
-    LabeledKnob ampSustainKnob;
-    LabeledKnob ampReleaseKnob;
+    // Column 2 — Filter
+    LabeledCombo filterModeCombo;
+    LabeledKnob filterCutoffKnob, filterResKnob;
 
-    // On-screen MIDI keyboard
+    // Column 2 — Amp ADSR (ADSR 1)
+    LabeledKnob ampAttackKnob, ampDecayKnob, ampSustainKnob, ampReleaseKnob;
+
+    // Column 2 — Modulation (ADSR 2, LFO 1/2, Env Follower)
+    LabeledKnob modAttackKnob, modDecayKnob, modSustainKnob, modReleaseKnob, modAmountKnob;
+    LabeledCombo modTargetCombo;
+
+    LabeledCombo lfo1ShapeCombo, lfo1TargetCombo;
+    LabeledKnob lfo1RateKnob, lfo1AmountKnob;
+
+    LabeledCombo lfo2ShapeCombo, lfo2TargetCombo;
+    LabeledKnob lfo2RateKnob, lfo2AmountKnob;
+
+    LabeledKnob envFollowAttackKnob, envFollowReleaseKnob, envFollowAmountKnob;
+    LabeledCombo envFollowTargetCombo;
+
+    // Column 3 — Master FX Chain
+    LabeledKnob fxSatDriveKnob, fxSatMixKnob;
+    LabeledKnob fxPitchSemiKnob, fxPitchMixKnob;
+    LabeledKnob fxDelayTimeKnob, fxDelayFeedbackKnob, fxDelayMixKnob;
+    LabeledKnob fxReverbSizeKnob, fxReverbDampingKnob, fxReverbMixKnob;
+    juce::ToggleButton fxReverbFreezeToggle;
+    std::unique_ptr<ButtonAttachment> fxReverbFreezeAttachment;
+
+    // Bottom MIDI keyboard + tooltips
     juce::MidiKeyboardComponent keyboardComponent;
-
-    // Tooltip engine controlled by Modo Aprendizaje
     std::unique_ptr<juce::TooltipWindow> tooltipWindow;
 
+    // Layout rects for rack panel painting
     juce::Rectangle<int> topBarBounds;
-    juce::Rectangle<int> layerACardBounds;
-    juce::Rectangle<int> layerBCardBounds;
-    juce::Rectangle<int> envCardBounds;
-    juce::Rectangle<int> pipelineFooterBounds;
+    juce::Rectangle<int> layerABounds;
+    juce::Rectangle<int> layerBBounds;
+    juce::Rectangle<int> filterBounds;
+    juce::Rectangle<int> ampEnvBounds;
+    juce::Rectangle<int> modBounds;
+    juce::Rectangle<int> fxBounds;
+    juce::Rectangle<int> footerBounds;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (DonKeySamplerAudioProcessorEditor)
 };

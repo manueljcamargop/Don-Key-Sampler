@@ -11,7 +11,7 @@ if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "Static MSVC runtime")
 endif()
 
-project(DonKeySampler VERSION 0.3.0 LANGUAGES C CXX)
+project(DonKeySampler VERSION 1.0.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -84,6 +84,8 @@ target_sources(DonKeySampler PRIVATE
     Source/Core/SampleManager.cpp
     Source/Core/PluginProcessor.h
     Source/Core/PluginProcessor.cpp
+    Source/UI/DonKeyLookAndFeel.h
+    Source/UI/DonKeyLookAndFeel.cpp
     Source/UI/PluginEditor.h
     Source/UI/PluginEditor.cpp
 )
@@ -134,6 +136,8 @@ if(DONKEY_BUILD_TESTS)
         Source/Core/SampleManager.cpp
         Source/Core/PluginProcessor.h
         Source/Core/PluginProcessor.cpp
+        Source/UI/DonKeyLookAndFeel.h
+        Source/UI/DonKeyLookAndFeel.cpp
         Source/UI/PluginEditor.h
         Source/UI/PluginEditor.cpp
         Tests/TestSuites.h
