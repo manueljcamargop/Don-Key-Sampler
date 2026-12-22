@@ -101,6 +101,50 @@ int runPhase1Tests()
         donkey::params::ampDecay,
         donkey::params::ampSustain,
         donkey::params::ampRelease,
+        donkey::params::filterMode,
+        donkey::params::filterCutoff,
+        donkey::params::filterResonance,
+        donkey::params::modAttack,
+        donkey::params::modDecay,
+        donkey::params::modSustain,
+        donkey::params::modRelease,
+        donkey::params::modTarget,
+        donkey::params::modAmount,
+        donkey::params::lfo1Shape,
+        donkey::params::lfo1Rate,
+        donkey::params::lfo1Target,
+        donkey::params::lfo1Amount,
+        donkey::params::lfo2Shape,
+        donkey::params::lfo2Rate,
+        donkey::params::lfo2Target,
+        donkey::params::lfo2Amount,
+        donkey::params::envFollowAttack,
+        donkey::params::envFollowRelease,
+        donkey::params::envFollowTarget,
+        donkey::params::envFollowAmount,
+        donkey::params::macro1Value,
+        donkey::params::macro1Target,
+        donkey::params::macro1Amount,
+        donkey::params::macro2Value,
+        donkey::params::macro2Target,
+        donkey::params::macro2Amount,
+        donkey::params::macro3Value,
+        donkey::params::macro3Target,
+        donkey::params::macro3Amount,
+        donkey::params::macro4Value,
+        donkey::params::macro4Target,
+        donkey::params::macro4Amount,
+        donkey::params::fxSatDrive,
+        donkey::params::fxSatMix,
+        donkey::params::fxPitchSemi,
+        donkey::params::fxPitchMix,
+        donkey::params::fxDelayTime,
+        donkey::params::fxDelayFeedback,
+        donkey::params::fxDelayMix,
+        donkey::params::fxReverbSize,
+        donkey::params::fxReverbDamping,
+        donkey::params::fxReverbMix,
+        donkey::params::fxReverbFreeze,
         donkey::params::masterLevel,
         donkey::params::learningMode
     };
@@ -115,7 +159,7 @@ int runPhase1Tests()
             return failTest ("Missing pedagogical tooltip for parameter");
     }
 
-    std::cout << "[PASS] 22/22 APVTS parameters & pedagogical physics tooltips verified." << std::endl;
+    std::cout << "[PASS] 66/66 APVTS parameters & pedagogical physics tooltips verified." << std::endl;
 
     //--------------------------------------------------------------------------
     // 2. Verify Thread-Safe WAV Loading & Concurrent Audio-Thread Sample Leases

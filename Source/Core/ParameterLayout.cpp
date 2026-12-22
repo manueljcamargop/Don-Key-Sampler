@@ -22,9 +22,22 @@ namespace
         return juce::String (value, 1) + " %";
     }
 
+    juce::String formatSignedPercent (float value, int /*maximumStringLength*/)
+    {
+        const juce::String prefix = (value > 0.0f) ? "+" : "";
+        return prefix + juce::String (value, 1) + " %";
+    }
+
     juce::String formatMilliseconds (float value, int /*maximumStringLength*/)
     {
         return juce::String (value, 1) + " ms";
+    }
+
+    juce::String formatHertz (float value, int /*maximumStringLength*/)
+    {
+        if (value >= 1000.0f)
+            return juce::String (value * 0.001f, 2) + " kHz";
+        return juce::String (value, value < 10.0f ? 2 : 1) + " Hz";
     }
 
     juce::String formatGrainsPerSec (float value, int /*maximumStringLength*/)
@@ -57,10 +70,37 @@ namespace
     }
 } // namespace
 
+juce::StringArray getFilterModeChoices()
+{
+    return { "Off", "Low-Pass", "High-Pass", "Comb", "Formant" };
+}
+
+juce::StringArray getLfoShapeChoices()
+{
+    return { "Sine", "Triangle", "Saw", "Square", "Random (S&H)" };
+}
+
+juce::StringArray getModTargetChoices()
+{
+    return {
+        "Ninguno",
+        "Filter Cutoff",
+        "Granular Position",
+        "Grain Size",
+        "Granular Density",
+        "Granular Jitter",
+        "Layer A Pitch",
+        "Saturation Drive"
+    };
+}
+
 juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
 {
     std::vector<std::unique_ptr<juce::RangedAudioParameter>> layout;
-    layout.reserve (22);
+    layout.reserve (66);
+
+    const auto modTargets = getModTargetChoices();
+    const auto lfoShapes  = getLfoShapeChoices();
 
     //==========================================================================
     // Layer A — Granular Synthesis Engine
@@ -201,6 +241,264 @@ juce::AudioProcessorValueTreeState::ParameterLayout createParameterLayout()
         juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatMilliseconds)));
 
     //==========================================================================
+    // Filter Stage (Phase 3)
+    layout.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { filterMode, 1 },
+        "Filter Mode",
+        getFilterModeChoices(),
+        0));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { filterCutoff, 1 },
+        "Filter Cutoff",
+        juce::NormalisableRange<float> (20.0f, 20000.0f, 1.0f, 0.25f),
+        12000.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatHertz)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { filterResonance, 1 },
+        "Filter Resonance",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f, 1.0f),
+        15.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatPercent)));
+
+    //==========================================================================
+    // Modulation Envelope (ADSR 2 — Mod)
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { modAttack, 1 },
+        "Mod Attack",
+        juce::NormalisableRange<float> (0.5f, 5000.0f, 0.1f, 0.3f),
+        20.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatMilliseconds)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { modDecay, 1 },
+        "Mod Decay",
+        juce::NormalisableRange<float> (1.0f, 5000.0f, 0.1f, 0.3f),
+        300.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatMilliseconds)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { modSustain, 1 },
+        "Mod Sustain",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f, 1.0f),
+        50.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatPercent)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { modRelease, 1 },
+        "Mod Release",
+        juce::NormalisableRange<float> (5.0f, 10000.0f, 0.1f, 0.3f),
+        400.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatMilliseconds)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { modTarget, 1 },
+        "Mod Env Target",
+        modTargets,
+        0));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { modAmount, 1 },
+        "Mod Env Amount",
+        juce::NormalisableRange<float> (-100.0f, 100.0f, 0.1f, 1.0f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatSignedPercent)));
+
+    //==========================================================================
+    // LFO 1
+    layout.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { lfo1Shape, 1 },
+        "LFO 1 Shape",
+        lfoShapes,
+        0));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { lfo1Rate, 1 },
+        "LFO 1 Rate",
+        juce::NormalisableRange<float> (0.05f, 20.0f, 0.01f, 0.4f),
+        1.2f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatHertz)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { lfo1Target, 1 },
+        "LFO 1 Target",
+        modTargets,
+        0));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { lfo1Amount, 1 },
+        "LFO 1 Amount",
+        juce::NormalisableRange<float> (-100.0f, 100.0f, 0.1f, 1.0f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatSignedPercent)));
+
+    //==========================================================================
+    // LFO 2
+    layout.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { lfo2Shape, 1 },
+        "LFO 2 Shape",
+        lfoShapes,
+        1));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { lfo2Rate, 1 },
+        "LFO 2 Rate",
+        juce::NormalisableRange<float> (0.05f, 20.0f, 0.01f, 0.4f),
+        0.4f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatHertz)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { lfo2Target, 1 },
+        "LFO 2 Target",
+        modTargets,
+        0));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { lfo2Amount, 1 },
+        "LFO 2 Amount",
+        juce::NormalisableRange<float> (-100.0f, 100.0f, 0.1f, 1.0f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatSignedPercent)));
+
+    //==========================================================================
+    // Envelope Follower
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { envFollowAttack, 1 },
+        "Env Follower Attack",
+        juce::NormalisableRange<float> (1.0f, 200.0f, 0.1f, 0.5f),
+        10.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatMilliseconds)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { envFollowRelease, 1 },
+        "Env Follower Release",
+        juce::NormalisableRange<float> (10.0f, 500.0f, 0.1f, 0.5f),
+        120.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatMilliseconds)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterChoice> (
+        juce::ParameterID { envFollowTarget, 1 },
+        "Env Follower Target",
+        modTargets,
+        0));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { envFollowAmount, 1 },
+        "Env Follower Amount",
+        juce::NormalisableRange<float> (-100.0f, 100.0f, 0.1f, 1.0f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatSignedPercent)));
+
+    //==========================================================================
+    // 4 Assignable Macros (default targets showcase hybrid sound design)
+    auto addMacro = [&] (const char* valId, const char* tgtId, const char* amtId,
+                         const char* label, int defaultTarget)
+    {
+        layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { valId, 1 },
+            juce::String (label) + " Value",
+            juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f, 1.0f),
+            0.0f,
+            juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatPercent)));
+
+        layout.push_back (std::make_unique<juce::AudioParameterChoice> (
+            juce::ParameterID { tgtId, 1 },
+            juce::String (label) + " Target",
+            modTargets,
+            defaultTarget));
+
+        layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+            juce::ParameterID { amtId, 1 },
+            juce::String (label) + " Amount",
+            juce::NormalisableRange<float> (-100.0f, 100.0f, 0.1f, 1.0f),
+            50.0f,
+            juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatSignedPercent)));
+    };
+
+    addMacro (macro1Value, macro1Target, macro1Amount, "Macro 1", 3); // Grain Size
+    addMacro (macro2Value, macro2Target, macro2Amount, "Macro 2", 1); // Filter Cutoff
+    addMacro (macro3Value, macro3Target, macro3Amount, "Macro 3", 5); // Granular Jitter
+    addMacro (macro4Value, macro4Target, macro4Amount, "Macro 4", 7); // Saturation Drive
+
+    //==========================================================================
+    // Master FX Chain
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { fxSatDrive, 1 },
+        "Saturation Drive",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f, 1.0f),
+        20.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatPercent)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { fxSatMix, 1 },
+        "Saturation Mix",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f, 1.0f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatPercent)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { fxPitchSemi, 1 },
+        "Pitch Shifter Semitones",
+        juce::NormalisableRange<float> (-12.0f, 12.0f, 0.01f, 1.0f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatSemitones)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { fxPitchMix, 1 },
+        "Pitch Shifter Mix",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f, 1.0f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatPercent)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { fxDelayTime, 1 },
+        "Metallic Delay Time",
+        juce::NormalisableRange<float> (1.0f, 60.0f, 0.1f, 0.6f),
+        18.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatMilliseconds)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { fxDelayFeedback, 1 },
+        "Metallic Delay Feedback",
+        juce::NormalisableRange<float> (0.0f, 92.0f, 0.1f, 1.0f),
+        35.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatPercent)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { fxDelayMix, 1 },
+        "Metallic Delay Mix",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f, 1.0f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatPercent)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { fxReverbSize, 1 },
+        "Reverb Size",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f, 1.0f),
+        55.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatPercent)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { fxReverbDamping, 1 },
+        "Reverb Damping",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f, 1.0f),
+        45.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatPercent)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterFloat> (
+        juce::ParameterID { fxReverbMix, 1 },
+        "Reverb Mix",
+        juce::NormalisableRange<float> (0.0f, 100.0f, 0.1f, 1.0f),
+        0.0f,
+        juce::AudioParameterFloatAttributes().withStringFromValueFunction (formatPercent)));
+
+    layout.push_back (std::make_unique<juce::AudioParameterBool> (
+        juce::ParameterID { fxReverbFreeze, 1 },
+        "Reverb Freeze",
+        false));
+
+    //==========================================================================
     // Global Output & Pedagogical Learning Mode
     layout.push_back (std::make_unique<juce::AudioParameterFloat> (
         juce::ParameterID { masterLevel, 1 },
@@ -261,6 +559,42 @@ juce::String getPedagogicalTooltip (const juce::String& parameterID)
         return "Sustain (%): Nivel de amplitud que se mantiene mientras la tecla sigue pulsada. Es un nivel, no un tiempo.";
     if (parameterID == ampRelease)
         return "Release (ms): Tiempo que tarda el sonido en extinguirse al soltar la tecla; simula la resonancia residual de un cuerpo o una sala.";
+
+    if (parameterID == filterMode)
+        return "Topología del filtro: LP/HP (SVF sin retardo), Comb (línea de retardo con realimentación, f = 1/t) o Formant (3 filtros paso-banda que simulan vocales A-E-I-O-U).";
+    if (parameterID == filterCutoff)
+        return "Cutoff (Hz): Frecuencia de corte en LP/HP, frecuencia fundamental de resonancia en Comb (1/delay) o morph vocálico (A→U) en Formant.";
+    if (parameterID == filterResonance)
+        return "Resonance (%): Aumenta el factor Q (enfatiza la frecuencia de corte) o la realimentación del filtro peine (Comb) creando timbres metálicos.";
+
+    if (parameterID == modAttack || parameterID == modDecay || parameterID == modSustain || parameterID == modRelease
+        || parameterID == modTarget || parameterID == modAmount)
+        return "ADSR 2 (Modulación): Envolvente auxiliar independiente del volumen que puede mover en el tiempo el filtro, los granos, el pitch o la saturación.";
+
+    if (parameterID == lfo1Shape || parameterID == lfo2Shape)
+        return "Forma del LFO: Define la trayectoria periódica o aleatoria (Sample & Hold) que modula suavemente o de forma escalonada el destino elegido.";
+    if (parameterID == lfo1Rate || parameterID == lfo2Rate)
+        return "Rate LFO (Hz): Frecuencia en ciclos por segundo del oscilador de baja frecuencia. Valores bajos (<1 Hz) crean evolución lenta; altos añaden vibrato o trémolo.";
+    if (parameterID == lfo1Target || parameterID == lfo2Target
+        || parameterID == lfo1Amount || parameterID == lfo2Amount)
+        return "Asignación de LFO: Conecta el oscilador a un destino DSP con profundidad bipolar (-100% invierte la fase de modulación).";
+
+    if (parameterID == envFollowAttack || parameterID == envFollowRelease
+        || parameterID == envFollowTarget || parameterID == envFollowAmount)
+        return "Envelope Follower: Mide en tiempo real la energía pico del audio sumado y la convierte en una señal de control dinámica (ej. abrir el filtro al golpear más fuerte).";
+
+    if (parameterID.startsWith ("macro"))
+        return "Macro asignable: Control de alto nivel pensado para interpretación en directo y automatización rápida de un parámetro clave del diseño sonoro.";
+
+    if (parameterID == fxSatDrive || parameterID == fxSatMix)
+        return "Saturación (tanh): Aplica recorte suave armónico con compensación de ganancia para añadir calidez, densidad espectral y pegada.";
+    if (parameterID == fxPitchSemi || parameterID == fxPitchMix)
+        return "Pitch Shifter Master: Desplazamiento de altura en tiempo real con doble tap y ventana Hann para crear octavas, quintas o texturas disonantes.";
+    if (parameterID == fxDelayTime || parameterID == fxDelayFeedback || parameterID == fxDelayMix)
+        return "Delay metálico corto (1-60 ms): Ecos tan próximos que el oído los funde con el timbre (efecto Haas / resonador tipo flanger o tubo metálico).";
+    if (parameterID == fxReverbSize || parameterID == fxReverbDamping
+        || parameterID == fxReverbMix || parameterID == fxReverbFreeze)
+        return "Reverb con Freeze: Simula un espacio acústico; activar Freeze bloquea la cola en un dron sostenido infinito (realimentación ≈ 100%).";
 
     if (parameterID == masterLevel)
         return "Master Level (dB): Controla la amplitud final en la salida del plugin tras sumar Capa A + Capa B y la cadena de procesado.";

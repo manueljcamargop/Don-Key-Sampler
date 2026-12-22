@@ -11,7 +11,7 @@ if(MSVC)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>" CACHE STRING "Static MSVC runtime")
 endif()
 
-project(DonKeySampler VERSION 0.2.0 LANGUAGES C CXX)
+project(DonKeySampler VERSION 0.3.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -70,6 +70,14 @@ target_sources(DonKeySampler PRIVATE
     Source/DSP/EngineTypes.h
     Source/DSP/GranularEngine.h
     Source/DSP/GranularEngine.cpp
+    Source/DSP/ClassicSamplerEngine.h
+    Source/DSP/ClassicSamplerEngine.cpp
+    Source/DSP/FilterModule.h
+    Source/DSP/FilterModule.cpp
+    Source/DSP/ModulationMatrix.h
+    Source/DSP/ModulationMatrix.cpp
+    Source/DSP/MasterFXChain.h
+    Source/DSP/MasterFXChain.cpp
     Source/Core/ParameterLayout.h
     Source/Core/ParameterLayout.cpp
     Source/Core/SampleManager.h
@@ -112,6 +120,14 @@ if(DONKEY_BUILD_TESTS)
         Source/DSP/EngineTypes.h
         Source/DSP/GranularEngine.h
         Source/DSP/GranularEngine.cpp
+        Source/DSP/ClassicSamplerEngine.h
+        Source/DSP/ClassicSamplerEngine.cpp
+        Source/DSP/FilterModule.h
+        Source/DSP/FilterModule.cpp
+        Source/DSP/ModulationMatrix.h
+        Source/DSP/ModulationMatrix.cpp
+        Source/DSP/MasterFXChain.h
+        Source/DSP/MasterFXChain.cpp
         Source/Core/ParameterLayout.h
         Source/Core/ParameterLayout.cpp
         Source/Core/SampleManager.h
@@ -124,6 +140,7 @@ if(DONKEY_BUILD_TESTS)
         Tests/TestMain.cpp
         Tests/Phase1Tests.cpp
         Tests/Phase2Tests.cpp
+        Tests/Phase3Tests.cpp
     )
 
     target_compile_definitions(DonKeySamplerTests PRIVATE

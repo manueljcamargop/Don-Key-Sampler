@@ -10,8 +10,12 @@
 
 #include "Core/ParameterLayout.h"
 #include "Core/SampleManager.h"
+#include "DSP/ClassicSamplerEngine.h"
 #include "DSP/EngineTypes.h"
+#include "DSP/FilterModule.h"
 #include "DSP/GranularEngine.h"
+#include "DSP/MasterFXChain.h"
+#include "DSP/ModulationMatrix.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
@@ -68,8 +72,9 @@ public:
     /** On-screen keyboard state (merged into the incoming MIDI in processBlock). */
     juce::MidiKeyboardState& getKeyboardState() noexcept { return keyboardState; }
 
-    /** Lock-free grain snapshot for the waveform/grain visualizer. */
-    const dsp::GrainTelemetry& getGrainTelemetry() const noexcept { return grainTelemetry; }
+    /** Lock-free telemetry snapshots for the UI visualizers. */
+    const dsp::GrainTelemetry& getGrainTelemetry() const noexcept     { return grainTelemetry; }
+    const dsp::ClassicTelemetry& getClassicTelemetry() const noexcept { return classicTelemetry; }
 
     /** Lock-free cached atomic parameter pointers for real-time DSP access. */
     struct AtomicParameterRefs
@@ -100,6 +105,62 @@ public:
         std::atomic<float>* ampSustain      = nullptr;
         std::atomic<float>* ampRelease      = nullptr;
 
+        // Filter
+        std::atomic<float>* filterMode      = nullptr;
+        std::atomic<float>* filterCutoff    = nullptr;
+        std::atomic<float>* filterResonance = nullptr;
+
+        // Mod Envelope (ADSR 2)
+        std::atomic<float>* modAttack       = nullptr;
+        std::atomic<float>* modDecay        = nullptr;
+        std::atomic<float>* modSustain      = nullptr;
+        std::atomic<float>* modRelease      = nullptr;
+        std::atomic<float>* modTarget       = nullptr;
+        std::atomic<float>* modAmount       = nullptr;
+
+        // LFOs
+        std::atomic<float>* lfo1Shape       = nullptr;
+        std::atomic<float>* lfo1Rate        = nullptr;
+        std::atomic<float>* lfo1Target      = nullptr;
+        std::atomic<float>* lfo1Amount      = nullptr;
+        std::atomic<float>* lfo2Shape       = nullptr;
+        std::atomic<float>* lfo2Rate        = nullptr;
+        std::atomic<float>* lfo2Target      = nullptr;
+        std::atomic<float>* lfo2Amount      = nullptr;
+
+        // Envelope Follower
+        std::atomic<float>* envFollowAttack  = nullptr;
+        std::atomic<float>* envFollowRelease = nullptr;
+        std::atomic<float>* envFollowTarget  = nullptr;
+        std::atomic<float>* envFollowAmount  = nullptr;
+
+        // 4 Macros
+        std::atomic<float>* macro1Value     = nullptr;
+        std::atomic<float>* macro1Target    = nullptr;
+        std::atomic<float>* macro1Amount    = nullptr;
+        std::atomic<float>* macro2Value     = nullptr;
+        std::atomic<float>* macro2Target    = nullptr;
+        std::atomic<float>* macro2Amount    = nullptr;
+        std::atomic<float>* macro3Value     = nullptr;
+        std::atomic<float>* macro3Target    = nullptr;
+        std::atomic<float>* macro3Amount    = nullptr;
+        std::atomic<float>* macro4Value     = nullptr;
+        std::atomic<float>* macro4Target    = nullptr;
+        std::atomic<float>* macro4Amount    = nullptr;
+
+        // Master FX
+        std::atomic<float>* fxSatDrive      = nullptr;
+        std::atomic<float>* fxSatMix        = nullptr;
+        std::atomic<float>* fxPitchSemi     = nullptr;
+        std::atomic<float>* fxPitchMix      = nullptr;
+        std::atomic<float>* fxDelayTime     = nullptr;
+        std::atomic<float>* fxDelayFeedback = nullptr;
+        std::atomic<float>* fxDelayMix      = nullptr;
+        std::atomic<float>* fxReverbSize    = nullptr;
+        std::atomic<float>* fxReverbDamping = nullptr;
+        std::atomic<float>* fxReverbMix     = nullptr;
+        std::atomic<float>* fxReverbFreeze  = nullptr;
+
         // Global
         std::atomic<float>* masterLevel     = nullptr;
         std::atomic<float>* learningMode    = nullptr;
@@ -109,7 +170,11 @@ public:
 
 private:
     void bindAtomicParameterPointers();
-    dsp::GranularParams readGranularParams() const noexcept;
+    dsp::ModSourceConfig readModConfig() const noexcept;
+    dsp::GranularParams readGranularParams (const dsp::ModulationOffsets& mod) const noexcept;
+    dsp::ClassicSamplerParams readClassicParams() const noexcept;
+    dsp::FilterParams readFilterParams (const dsp::ModulationOffsets& mod) const noexcept;
+    dsp::MasterFXParams readMasterFXParams (const dsp::ModulationOffsets& mod) const noexcept;
     void handleMidiEvent (const juce::MidiMessage& message) noexcept;
 
     juce::AudioProcessorValueTreeState apvts;
@@ -118,9 +183,20 @@ private:
     dsp::EngineSpec currentSpec;
 
     dsp::GranularEngine granularEngine;
+    dsp::ClassicSamplerEngine classicEngine;
+    dsp::FilterModule filterModule;
+    dsp::ModulationMatrix modMatrix;
+    dsp::MasterFXChain masterFX;
+
     dsp::GrainTelemetry grainTelemetry;
+    dsp::ClassicTelemetry classicTelemetry;
+
     juce::AudioBuffer<float> layerABuffer;
+    juce::AudioBuffer<float> layerBBuffer;
+    juce::AudioBuffer<float> mixBuffer;
+
     juce::SmoothedValue<float> layerAGain { 0.0f };
+    juce::SmoothedValue<float> layerBGain { 0.0f };
     juce::SmoothedValue<float> masterGain { 1.0f };
     juce::MidiKeyboardState keyboardState;
 

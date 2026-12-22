@@ -11,3 +11,4 @@
 /** Each suite returns 0 on success, non-zero on the first failure. */
 int runPhase1Tests();
 int runPhase2Tests();
+int runPhase3Tests();

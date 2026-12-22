@@ -22,6 +22,9 @@ int main()
     if (runPhase2Tests() != 0)
         return 1;
 
+    if (runPhase3Tests() != 0)
+        return 1;
+
     std::cout << "=== ALL TESTS PASSED ===" << std::endl;
     return 0;
 }
