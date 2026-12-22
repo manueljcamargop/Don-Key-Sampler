@@ -86,6 +86,8 @@ target_sources(DonKeySampler PRIVATE
     Source/Core/PluginProcessor.cpp
     Source/UI/DonKeyLookAndFeel.h
     Source/UI/DonKeyLookAndFeel.cpp
+    Source/UI/ScopeDisplays.h
+    Source/UI/ScopeDisplays.cpp
     Source/UI/PluginEditor.h
     Source/UI/PluginEditor.cpp
 )
@@ -138,6 +140,8 @@ if(DONKEY_BUILD_TESTS)
         Source/Core/PluginProcessor.cpp
         Source/UI/DonKeyLookAndFeel.h
         Source/UI/DonKeyLookAndFeel.cpp
+        Source/UI/ScopeDisplays.h
+        Source/UI/ScopeDisplays.cpp
         Source/UI/PluginEditor.h
         Source/UI/PluginEditor.cpp
         Tests/TestSuites.h

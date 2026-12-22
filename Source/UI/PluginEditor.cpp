@@ -325,9 +325,34 @@ DonKeySamplerAudioProcessorEditor::DonKeySamplerAudioProcessorEditor (DonKeySamp
       processorRef (p),
       dropZoneA (p.getSampleManager(), dsp::LayerID::GranularA, "FORMA DE ONDA GRANULAR + PARTICULAS", Palette::layerA),
       dropZoneB (p.getSampleManager(), dsp::LayerID::ClassicB,  "FORMA DE ONDA CLASICA (START / END)", Palette::layerB),
+      filterScope (p.getAtomicParams().filterMode,
+                   p.getAtomicParams().filterCutoff,
+                   p.getAtomicParams().filterResonance,
+                   Palette::filter),
+      ampEnvScope (p.getAtomicParams().ampAttack,
+                   p.getAtomicParams().ampDecay,
+                   p.getAtomicParams().ampSustain,
+                   p.getAtomicParams().ampRelease,
+                   Palette::env),
+      modEnvScope (p.getAtomicParams().modAttack,
+                   p.getAtomicParams().modDecay,
+                   p.getAtomicParams().modSustain,
+                   p.getAtomicParams().modRelease,
+                   Palette::env),
+      lfo1Scope (p.getAtomicParams().lfo1Shape,
+                 p.getAtomicParams().lfo1Rate,
+                 Palette::env),
+      lfo2Scope (p.getAtomicParams().lfo2Shape,
+                 p.getAtomicParams().lfo2Rate,
+                 Palette::env),
       keyboardComponent (p.getKeyboardState(), juce::MidiKeyboardComponent::horizontalKeyboard)
 {
     setLookAndFeel (&lookAndFeel);
+    addAndMakeVisible (filterScope);
+    addAndMakeVisible (ampEnvScope);
+    addAndMakeVisible (modEnvScope);
+    addAndMakeVisible (lfo1Scope);
+    addAndMakeVisible (lfo2Scope);
     logoImage = juce::ImageCache::getFromMemory (DonKeyAssets::donkeyicon256_png,
                                                  DonKeyAssets::donkeyicon256_pngSize);
 
@@ -710,7 +735,7 @@ void DonKeySamplerAudioProcessorEditor::resized()
     }
 
     // Column 2: Filter (top) + Amp ADSR (mid) + Modulation (bottom)
-    filterBounds = col2.removeFromTop (112);
+    filterBounds = col2.removeFromTop (116);
     col2.removeFromTop (colGap);
     ampEnvBounds = col2.removeFromTop (108);
     col2.removeFromTop (colGap);
@@ -719,8 +744,10 @@ void DonKeySamplerAudioProcessorEditor::resized()
     {
         auto inner = filterBounds.reduced (12, 8);
         inner.removeFromTop (20);
-        auto modeBox = inner.removeFromLeft (118).reduced (0, 22);
-        filterModeCombo.box.setBounds (modeBox);
+        auto leftCol = inner.removeFromLeft (150);
+        filterModeCombo.box.setBounds (leftCol.removeFromBottom (20));
+        leftCol.removeFromBottom (4);
+        filterScope.setBounds (leftCol);
         inner.removeFromLeft (8);
         const int kw = inner.getWidth() / 2;
         placeKnob (filterCutoffKnob, inner.removeFromLeft (kw));
@@ -729,7 +756,9 @@ void DonKeySamplerAudioProcessorEditor::resized()
 
     {
         auto inner = ampEnvBounds.reduced (12, 8);
-        inner.removeFromTop (18);
+        inner.removeFromTop (20);
+        ampEnvScope.setBounds (inner.removeFromLeft (120).reduced (0, 2));
+        inner.removeFromLeft (6);
         const int kw = inner.getWidth() / 4;
         placeKnob (ampAttackKnob,  inner.removeFromLeft (kw));
         placeKnob (ampDecayKnob,   inner.removeFromLeft (kw));
@@ -742,10 +771,13 @@ void DonKeySamplerAudioProcessorEditor::resized()
         inner.removeFromTop (20);
         const int rowH = inner.getHeight() / 4;
 
-        // Row 1: Mod ADSR + Target + Amt
-        auto r1 = inner.removeFromTop (rowH);
+        // Row 1: Mod ADSR + mini curve scope + Target + Amt
+        auto r1 = inner.removeFromTop (rowH).reduced (0, 1);
         auto r1Tgt = r1.removeFromBottom (18);
         modTargetCombo.box.setBounds (r1Tgt);
+        r1.removeFromBottom (2);
+        modEnvScope.setBounds (r1.removeFromLeft (82).reduced (0, 2));
+        r1.removeFromLeft (4);
         const int w1 = r1.getWidth() / 5;
         placeKnob (modAttackKnob,  r1.removeFromLeft (w1));
         placeKnob (modDecayKnob,   r1.removeFromLeft (w1));
@@ -753,22 +785,28 @@ void DonKeySamplerAudioProcessorEditor::resized()
         placeKnob (modReleaseKnob, r1.removeFromLeft (w1));
         placeKnob (modAmountKnob,  r1);
 
-        // Row 2: LFO 1
-        auto r2 = inner.removeFromTop (rowH);
-        auto r2Left = r2.removeFromLeft (120).reduced (2, 10);
+        // Row 2: LFO 1 + live waveform scope
+        auto r2 = inner.removeFromTop (rowH).reduced (0, 2);
+        auto r2Left = r2.removeFromLeft (104).reduced (0, 8);
         lfo1ShapeCombo.box.setBounds (r2Left.removeFromTop (20));
-        r2Left.removeFromTop (6);
+        r2Left.removeFromTop (4);
         lfo1TargetCombo.box.setBounds (r2Left.removeFromTop (20));
+        r2.removeFromLeft (6);
+        lfo1Scope.setBounds (r2.removeFromLeft (90).reduced (0, 6));
+        r2.removeFromLeft (4);
         const int w2 = r2.getWidth() / 2;
         placeKnob (lfo1RateKnob,   r2.removeFromLeft (w2));
         placeKnob (lfo1AmountKnob, r2);
 
-        // Row 3: LFO 2
-        auto r3 = inner.removeFromTop (rowH);
-        auto r3Left = r3.removeFromLeft (120).reduced (2, 10);
+        // Row 3: LFO 2 + live waveform scope
+        auto r3 = inner.removeFromTop (rowH).reduced (0, 2);
+        auto r3Left = r3.removeFromLeft (104).reduced (0, 8);
         lfo2ShapeCombo.box.setBounds (r3Left.removeFromTop (20));
-        r3Left.removeFromTop (6);
+        r3Left.removeFromTop (4);
         lfo2TargetCombo.box.setBounds (r3Left.removeFromTop (20));
+        r3.removeFromLeft (6);
+        lfo2Scope.setBounds (r3.removeFromLeft (90).reduced (0, 6));
+        r3.removeFromLeft (4);
         const int w3 = r3.getWidth() / 2;
         placeKnob (lfo2RateKnob,   r3.removeFromLeft (w3));
         placeKnob (lfo2AmountKnob, r3);

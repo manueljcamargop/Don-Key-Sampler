@@ -13,6 +13,7 @@
 #include "DSP/ClassicSamplerEngine.h"
 #include "DSP/GranularEngine.h"
 #include "UI/DonKeyLookAndFeel.h"
+#include "UI/ScopeDisplays.h"
 
 #include <juce_audio_utils/juce_audio_utils.h>
 #include <juce_gui_basics/juce_gui_basics.h>
@@ -182,19 +183,24 @@ private:
     LabeledKnob layerBStartKnob, layerBEndKnob, layerBPitchKnob, layerBPanKnob, layerBLevelKnob;
 
     // Column 2 — Filter
+    FilterResponseScopeComponent filterScope;
     LabeledCombo filterModeCombo;
     LabeledKnob filterCutoffKnob, filterResKnob;
 
     // Column 2 — Amp ADSR (ADSR 1)
+    AdsrScopeComponent ampEnvScope;
     LabeledKnob ampAttackKnob, ampDecayKnob, ampSustainKnob, ampReleaseKnob;
 
     // Column 2 — Modulation (ADSR 2, LFO 1/2, Env Follower)
+    AdsrScopeComponent modEnvScope;
     LabeledKnob modAttackKnob, modDecayKnob, modSustainKnob, modReleaseKnob, modAmountKnob;
     LabeledCombo modTargetCombo;
 
+    LfoWaveScopeComponent lfo1Scope;
     LabeledCombo lfo1ShapeCombo, lfo1TargetCombo;
     LabeledKnob lfo1RateKnob, lfo1AmountKnob;
 
+    LfoWaveScopeComponent lfo2Scope;
     LabeledCombo lfo2ShapeCombo, lfo2TargetCombo;
     LabeledKnob lfo2RateKnob, lfo2AmountKnob;
 
